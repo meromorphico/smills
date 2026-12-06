@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smills Setup</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+        font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+        color: #ffffff;
+      }
+
+      .shell {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        background: #080808;
+        border-radius: 18px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        padding: 16px 22px 22px;
+      }
+
+      .topbar {
+        height: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        flex-shrink: 0;
+      }
+
+      .close-btn {
+        width: 24px;
+        height: 24px;
+        border: none;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.06);
+        color: rgba(255, 255, 255, 0.6);
+        font-size: 15px;
+        line-height: 1;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: background 160ms ease, color 160ms ease;
+      }
+
+      .close-btn:hover {
+        background: rgba(255, 255, 255, 0.14);
+        color: #ffffff;
+      }
+
+      .stage {
+        position: relative;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+      }
+
+      .brand {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%) scale(0.92);
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        opacity: 0;
+        filter: blur(10px);
+        transition:
+          top 560ms cubic-bezier(0.22, 1, 0.36, 1),
+          transform 560ms cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 560ms cubic-bezier(0.22, 1, 0.36, 1),
+          filter 560ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .brand.revealed {
+        opacity: 1;
+        filter: blur(0px);
+        transform: translate(-50%, -50%) scale(1);
+      }
+
+      .brand.docked {
+        top: 26px;
+        transform: translate(-50%, 0) scale(0.92);
+      }
+
+      .brand-name {
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        color: #ffffff;
+      }
+
+      .brand-sub {
+        font-size: 20px;
+        font-weight: 500;
+        letter-spacing: -0.02em;
+        color: rgba(255, 255, 255, 0.42);
+      }
+
+      .panel {
+        opacity: 0;
+        transform: translateY(14px);
+        filter: blur(6px);
+        transition:
+          opacity 420ms cubic-bezier(0.22, 1, 0.36, 1),
+          transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+          filter 420ms cubic-bezier(0.22, 1, 0.36, 1);
+        pointer-events: none;
+      }
+
+      .panel.visible {
+        opacity: 1;
+        transform: translateY(0);
+        filter: blur(0px);
+        pointer-events: auto;
+      }
+
+      .card {
+        background: #121212;
+        border-radius: 14px;
+        padding: 14px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .path-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .path-meta {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .path-label {
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.42);
+      }
+
+      .path-value {
+        font-size: 12px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        color: rgba(255, 255, 255, 0.88);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .change-btn {
+        border: none;
+        border-radius: 999px;
+        padding: 6px 12px;
+        background: rgba(255, 255, 255, 0.08);
+        color: rgba(255, 255, 255, 0.86);
+        font-size: 11.5px;
+        font-weight: 500;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: background 150ms ease, color 150ms ease;
+      }
+
+      .change-btn:hover {
+        background: rgba(255, 255, 255, 0.15);
+        color: #ffffff;
+      }
+
+      .primary-btn {
+        width: 100%;
+        height: 40px;
+        border: none;
+        border-radius: 999px;
+        background: #ffffff;
+        color: #080808;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: transform 150ms ease, opacity 150ms ease;
+      }
+
+      .primary-btn:hover {
+        opacity: 0.92;
+      }
+
+      .primary-btn:active {
+        transform: scale(0.985);
+      }
+
+      .progress-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12px;
+        color: rgba(255, 255, 255, 0.84);
+      }
+
+      .progress-pct {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 11px;
+        color: rgba(255, 255, 255, 0.55);
+      }
+
+      .track {
+        width: 100%;
+        height: 5px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.1);
+        overflow: hidden;
+      }
+
+      .fill {
+        width: 0%;
+        height: 100%;
+        border-radius: 999px;
+        background: #ffffff;
+        transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .done-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: #ffffff;
+        text-align: center;
+      }
+
+      .error-msg {
+        margin-top: 8px;
+        font-size: 11.5px;
+        color: #ff6b6b;
+        text-align: center;
+      }
+
+      .hidden {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <div class="topbar" data-tauri-drag-region>
+        <button id="closeBtn" class="close-btn" type="button" aria-label="Close">×</button>
+      </div>
+
+      <div class="stage">
+        <div id="brand" class="brand">
+          <span class="brand-name">Smills</span>
+          <span class="brand-sub">setup</span>
+        </div>
+
+        <div id="panel" class="panel">
+          <div id="setupView" class="card">
+            <div class="path-row">
+              <div class="path-meta">
+                <span class="path-label">Install folder</span>
+                <span id="pathValue" class="path-value">Loading...</span>
+              </div>
+              <button id="changeBtn" class="change-btn" type="button">Change</button>
+            </div>
+            <button id="installBtn" class="primary-btn" type="button">Install</button>
+          </div>
+
+          <div id="progressView" class="card hidden">
+            <div class="progress-head">
+              <span id="progressLabel">Installing Smills...</span>
+              <span id="progressPct" class="progress-pct">0%</span>
+            </div>
+            <div class="track">
+              <div id="progressFill" class="fill"></div>
+            </div>
+          </div>
+
+          <div id="doneView" class="card hidden">
+            <div class="done-title">Installed</div>
+            <button id="launchBtn" class="primary-btn" type="button">Launch Smills</button>
+          </div>
+
+          <div id="errorMsg" class="error-msg hidden"></div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const { invoke } = window.__TAURI__.core;
+      const { listen } = window.__TAURI__.event;
+      const { getCurrentWindow } = window.__TAURI__.window;
+
+      const brandEl = document.getElementById('brand');
+      const panelEl = document.getElementById('panel');
+      const setupView = document.getElementById('setupView');
+      const progressView = document.getElementById('progressView');
+      const doneView = document.getElementById('doneView');
+      const pathValue = document.getElementById('pathValue');
+      const changeBtn = document.getElementById('changeBtn');
+      const installBtn = document.getElementById('installBtn');
+      const launchBtn = document.getElementById('launchBtn');
+      const closeBtn = document.getElementById('closeBtn');
+      const progressLabel = document.getElementById('progressLabel');
+      const progressPct = document.getElementById('progressPct');
+      const progressFill = document.getElementById('progressFill');
+      const errorMsg = document.getElementById('errorMsg');
+
+      let installDir = '';
+
+      closeBtn.addEventListener('click', () => {
+        getCurrentWindow().close();
+      });
+
+      changeBtn.addEventListener('click', async () => {
+        const picked = await invoke('pick_install_dir', { current: installDir });
+        if (picked) {
+          installDir = picked;
+          pathValue.textContent = picked;
+        }
+      });
+
+      installBtn.addEventListener('click', async () => {
+        errorMsg.classList.add('hidden');
+        setupView.classList.add('hidden');
+        progressView.classList.remove('hidden');
+        progressFill.style.width = '18%';
+        progressPct.textContent = '18%';
+
+        try {
+          const finalDir = await invoke('install_smills', { installDir });
+          installDir = finalDir;
+          progressFill.style.width = '100%';
+          progressPct.textContent = '100%';
+          setTimeout(() => {
+            progressView.classList.add('hidden');
+            doneView.classList.remove('hidden');
+          }, 260);
+        } catch (err) {
+          progressView.classList.add('hidden');
+          setupView.classList.remove('hidden');
+          errorMsg.textContent = String(err);
+          errorMsg.classList.remove('hidden');
+        }
+      });
+
+      launchBtn.addEventListener('click', async () => {
+        try {
+          await invoke('launch_smills', { installDir });
+        } catch (err) {
+          errorMsg.textContent = String(err);
+          errorMsg.classList.remove('hidden');
+        }
+      });
+
+      listen('install-progress', event => {
+        const payload = event.payload || {};
+        if (typeof payload.percent === 'number') {
+          progressFill.style.width = `${payload.percent}%`;
+          progressPct.textContent = `${payload.percent}%`;
+        }
+        if (payload.message) {
+          progressLabel.textContent = payload.message;
+        }
+      });
+
+      (async () => {
+        installDir = await invoke('default_install_dir');
+        pathValue.textContent = installDir;
+        requestAnimationFrame(() => {
+          brandEl.classList.add('revealed');
+          setTimeout(() => {
+            brandEl.classList.add('docked');
+            setTimeout(() => {
+              panelEl.classList.add('visible');
+            }, 220);
+          }, 680);
+        });
+      })();
+    </script>
+  </body>
+</html>

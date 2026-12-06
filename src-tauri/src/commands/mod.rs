@@ -1,0 +1,21 @@
+
+pub mod browser;
+pub mod code_tools;
+pub mod dependencies;
+pub mod engine;
+pub mod gemini;
+pub mod groq;
+pub mod hardware;
+pub mod hf;
+pub mod hf_download;
+pub mod inference;
+pub mod logs;
+pub mod mlx;
+pub mod openai;
+pub mod openrouter;
+pub mod rag;
+pub mod runtime_manager;
+pub mod spotlight;
+pub mod storage;
+pub mod vram;
+pub mod web_tools;

@@ -1,0 +1,27 @@
+# Frontend (Svelte / Vite / Node)
+node_modules/
+dist/
+build/
+.svelte-kit/
+.vite/
+
+# Rust & Tauri
+**/target/
+src-tauri/gen/schemas/
+workspace/
+*.pdb
+*.exe
+*.dll
+
+.env
+.env.*
+*.key
+*.pem
+
+*.gguf
+*.onnx
+*.safetensors
+*.bin
+
+.DS_Store
+Thumbs.db

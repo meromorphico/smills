@@ -1,0 +1,96 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  publish-tauri:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: '--target aarch64-apple-darwin'
+            target: aarch64-apple-darwin
+          - platform: macos-latest
+            args: '--target x86_64-apple-darwin'
+            target: x86_64-apple-darwin
+          - platform: ubuntu-22.04
+            args: ''
+            target: ''
+          - platform: windows-latest
+            args: ''
+            target: ''
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Temporarily move custom installer out of workspace
+        shell: bash
+        run: mv installer "$RUNNER_TEMP/installer"
+
+      - name: Build and release Tauri bundles
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+        with:
+          tagName: v__VERSION__
+          releaseName: Smills v__VERSION__
+          releaseBody: |
+            **What's New**
+            - Cross-platform release for Windows, macOS, and Linux
+            ---
+            See artifacts below for your platform.
+          releaseDraft: true
+          prerelease: false
+          uploadUpdaterJson: true
+          args: ${{ matrix.args }}
+
+      - name: Restore custom installer directory
+        if: matrix.platform == 'windows-latest'
+        shell: bash
+        run: mv "$RUNNER_TEMP/installer" installer
+
+      - name: Build and upload custom Windows installer
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $nsis = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "Smills_*_x64-setup.exe" | Select-Object -First 1
+          New-Item -ItemType Directory -Force -Path "installer/payload" | Out-Null
+          Copy-Item -Path $nsis.FullName -Destination "installer/payload/smills-nsis-setup.exe" -Force
+          Push-Location "installer"
+          npx tauri build --no-bundle
+          Pop-Location
+          Copy-Item -Path "installer/target/release/smills-setup.exe" -Destination "Smills-Windows.exe" -Force
+          $version = node -p "require('./package.json').version"
+          gh release upload "v$version" "Smills-Windows.exe" --clobber

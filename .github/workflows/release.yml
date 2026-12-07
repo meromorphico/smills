@@ -163,3 +163,64 @@ jobs:
           if (-not $uploaded) {
             throw "gh release upload failed for $tag after 3 attempts"
           }
+
+  fix-updater-manifest:
+    needs: publish-tauri
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rewrite latest.json asset URLs to public download URLs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          tag="v${version}"
+
+          gh release download "$tag" -p "latest.json" --clobber
+          gh release view "$tag" --json assets > release-assets.json
+
+          TAG="$tag" REPO="${{ github.repository }}" node <<'EOF'
+          const fs = require('fs');
+
+          const tag = process.env.TAG;
+          const repo = process.env.REPO;
+          const { assets = [] } = JSON.parse(fs.readFileSync('release-assets.json', 'utf8'));
+
+          const urlMap = new Map();
+          for (const asset of assets) {
+            if (!asset.apiUrl) continue;
+            const publicUrl =
+              asset.url && asset.url.startsWith('https://github.com/')
+                ? asset.url
+                : `https://github.com/${repo}/releases/download/${tag}/${encodeURIComponent(asset.name)}`;
+            urlMap.set(asset.apiUrl, publicUrl);
+          }
+
+          const manifest = JSON.parse(fs.readFileSync('latest.json', 'utf8'));
+          if (!manifest.platforms || typeof manifest.platforms !== 'object') {
+            throw new Error('latest.json is missing platforms object');
+          }
+
+          let updatedCount = 0;
+          for (const [platform, entry] of Object.entries(manifest.platforms)) {
+            if (!entry || typeof entry.url !== 'string') continue;
+            if (/^https:\/\/api\.github\.com\/.*\/releases\/assets\//.test(entry.url)) {
+              const publicUrl = urlMap.get(entry.url);
+              if (!publicUrl) {
+                throw new Error(`No public download URL found for ${platform}: ${entry.url}`);
+              }
+              console.log(`Replacing ${platform}: ${entry.url} -> ${publicUrl}`);
+              entry.url = publicUrl;
+              updatedCount++;
+            }
+          }
+
+          console.log(`Updated ${updatedCount} platform URL(s) in latest.json.`);
+          fs.writeFileSync('latest.json', JSON.stringify(manifest, null, 2) + '\n');
+          EOF
+
+          gh release upload "$tag" latest.json --clobber

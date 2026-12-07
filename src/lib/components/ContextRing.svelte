@@ -253,8 +253,6 @@
   <div
     class="context-tooltip"
     class:open={tooltipOpen}
-    onmouseenter={openTooltip}
-    onmouseleave={scheduleCloseTooltip}
   >
     <div class="ctx-tooltip-head">
       <span class="ctx-head-label">Context window</span>
@@ -442,6 +440,7 @@
 
   .context-circle {
     display: block;
+    pointer-events: none;
   }
 
   .ctx-track {
@@ -514,9 +513,9 @@
     position: absolute;
     bottom: calc(100% + 10px);
     right: 0;
-    min-width: 248px;
-    padding: 11px 14px;
-    border-radius: 16px;
+    min-width: 244px;
+    padding: 9px 12px;
+    border-radius: 14px;
     background: #141414;
     border: none;
     outline: none;
@@ -663,7 +662,7 @@
   .ctx-divider {
     height: 1px;
     background: rgba(255, 255, 255, 0.08);
-    margin: 9px 0 8px;
+    margin: 6px 0 6px;
   }
 
   :global(.light-theme) .ctx-divider {
@@ -673,7 +672,7 @@
   .ctx-rows {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 3px;
   }
 
   .ctx-row {
@@ -693,6 +692,7 @@
     gap: 7px;
     color: rgba(255, 255, 255, 0.72);
     font-weight: 500;
+    white-space: nowrap;
   }
 
   :global(.light-theme) .ctx-row-label {
@@ -847,7 +847,7 @@
   .ctx-cache-section {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 4px;
   }
 
   .dot-cache {

@@ -343,7 +343,10 @@
     display: flex;
     flex-direction: column;
     border-radius: 30px;
-    background: #131313;
+    background: rgba(19, 19, 19, 0.58);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: none;
     padding: 16px;
     overflow: hidden;
     animation: settings-card-in 0.55s var(--ease) both;
@@ -369,17 +372,20 @@
     gap: 12px;
     padding: 9px 12px;
     border-radius: 16px;
-    background: rgba(255, 255, 255, 0.04);
+    background: rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: none;
     transition: background var(--t-fast);
     animation: settings-card-in 0.5s var(--ease) both;
   }
 
   .hub-model-row:hover {
-    background: rgba(255, 255, 255, 0.07);
+    background: rgba(255, 255, 255, 0.08);
   }
 
   .hub-model-row.active {
-    background: rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.11);
   }
 
   .hub-avatar {

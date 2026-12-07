@@ -340,7 +340,7 @@ function createChatStore() {
       });
     },
 
-    newConversation(projectId?: string | null) {
+    newConversation(projectId?: string | null, options?: { forceNew?: boolean }) {
       chatResetNonce.update(n => n + 1);
       const targetProjectId = projectId !== undefined ? projectId : get(activeChatProjectId);
       if (projectId !== undefined) {
@@ -348,29 +348,31 @@ function createChatStore() {
       }
       let reusedId: string | null = null;
       update(state => {
-        const active = state.conversations.find(c => c.id === state.activeConversationId);
-        if (active && (!active.messages || active.messages.length === 0)) {
-          reusedId = active.id;
-          if ((active.projectId ?? null) === (targetProjectId ?? null)) {
-            return state;
+        if (!options?.forceNew) {
+          const active = state.conversations.find(c => c.id === state.activeConversationId);
+          if (active && (!active.messages || active.messages.length === 0)) {
+            reusedId = active.id;
+            if ((active.projectId ?? null) === (targetProjectId ?? null)) {
+              return state;
+            }
+            return {
+              ...state,
+              conversations: state.conversations.map(c =>
+                c.id === active.id ? { ...c, projectId: targetProjectId ?? null } : c,
+              ),
+            };
           }
-          return {
-            ...state,
-            conversations: state.conversations.map(c =>
-              c.id === active.id ? { ...c, projectId: targetProjectId ?? null } : c,
-            ),
-          };
-        }
 
-        const existingEmpty = state.conversations.find(
-          c => (!c.messages || c.messages.length === 0) && (c.projectId ?? null) === (targetProjectId ?? null),
-        );
-        if (existingEmpty) {
-          reusedId = existingEmpty.id;
-          return {
-            ...state,
-            activeConversationId: existingEmpty.id,
-          };
+          const existingEmpty = state.conversations.find(
+            c => (!c.messages || c.messages.length === 0) && (c.projectId ?? null) === (targetProjectId ?? null),
+          );
+          if (existingEmpty) {
+            reusedId = existingEmpty.id;
+            return {
+              ...state,
+              activeConversationId: existingEmpty.id,
+            };
+          }
         }
 
         const id = crypto.randomUUID();
@@ -385,7 +387,9 @@ function createChatStore() {
         };
         return {
           ...state,
-          conversations: [convo, ...state.conversations.filter(c => c.messages && c.messages.length > 0)],
+          conversations: options?.forceNew
+            ? [convo, ...state.conversations]
+            : [convo, ...state.conversations.filter(c => c.messages && c.messages.length > 0)],
           activeConversationId: id,
         };
       });

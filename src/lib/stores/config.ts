@@ -102,6 +102,42 @@ export function selectCloudModel(modelId: string | null) {
 
 export const shellAnimating = writable<boolean>(false);
 
+export const SIDEBAR_DEFAULT_WIDTH = 242;
+export const SIDEBAR_MIN_WIDTH = 190;
+export const SIDEBAR_MAX_WIDTH = 420;
+const SIDEBAR_WIDTH_STORAGE_KEY = 'smills_sidebar_width';
+
+export function clampSidebarWidth(w: number): number {
+  if (typeof window === 'undefined') return SIDEBAR_DEFAULT_WIDTH;
+  const maxAvail = Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, window.innerWidth - 420));
+  return Math.round(Math.min(maxAvail, Math.max(SIDEBAR_MIN_WIDTH, w)));
+}
+
+function getInitialSidebarWidth(): number {
+  if (typeof window === 'undefined') return SIDEBAR_DEFAULT_WIDTH;
+  try {
+    const saved = localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY);
+    if (saved) {
+      const parsed = parseInt(saved, 10);
+      if (!isNaN(parsed)) {
+        return clampSidebarWidth(parsed);
+      }
+    }
+  } catch {}
+  return SIDEBAR_DEFAULT_WIDTH;
+}
+
+export const sidebarWidth = writable<number>(getInitialSidebarWidth());
+export const isResizingSidebar = writable<boolean>(false);
+
+export function setSidebarWidth(w: number): void {
+  const clamped = clampSidebarWidth(w);
+  sidebarWidth.set(clamped);
+  try {
+    localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(clamped));
+  } catch {}
+}
+
 export const sidebarExpanded = writable<boolean>(
   (() => {
     try {

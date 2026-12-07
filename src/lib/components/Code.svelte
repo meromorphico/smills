@@ -2,7 +2,7 @@
   import { onMount, onDestroy, tick } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { get } from 'svelte/store';
-  import { fade, fly, slide } from 'svelte/transition';
+  import { blur, fade, fly, slide } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import Icon from './Icon.svelte';
   import ArrowPlaneMorph from './ArrowPlaneMorph.svelte';
@@ -4505,8 +4505,18 @@
           <div class="code-input-shelf">
             <button class="shelf-pill-text" onclick={openPicker} type="button" title="Choose project" aria-label="Choose project">
               <Icon name={activeProject ? 'folder' : 'folderOff'} size={17} />
-              <span>{activeProject ? activeProject.name : 'No Project'}</span>
-              <Icon name="chevron" size={13} />
+              <span class="project-name-slot">
+                {#key activeProject ? activeProject.path : '__none__'}
+                  <span
+                    class="project-name-text"
+                    in:blur={{ amount: 5, duration: 420, delay: 230 }}
+                    out:blur={{ amount: 5, duration: 220 }}
+                  >
+                    <span>{activeProject ? activeProject.name : 'No Project'}</span>
+                    <Icon name="chevron" size={13} />
+                  </span>
+                {/key}
+              </span>
             </button>
           </div>
         </div>
@@ -5986,6 +5996,17 @@
   }
 
   .shelf-pill-text:hover { color: #ffffff; }
+  .project-name-slot {
+    display: inline-grid;
+    align-items: center;
+  }
+  .project-name-text {
+    grid-area: 1 / 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
   .shelf-pill-text :global(svg) {
     color: inherit;
     flex-shrink: 0;

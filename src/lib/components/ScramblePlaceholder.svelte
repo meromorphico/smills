@@ -56,7 +56,7 @@
 
     holdTimer = setTimeout(() => {
       phase = 'out';
-      const outDuration = Math.min(520, currentWords.length * 42 + 240);
+      const outDuration = Math.min(820, currentWords.length * 45 + 460);
       swapTimer = setTimeout(() => {
         if (!visible) return;
         phraseIdx = (phraseIdx + 1) % activePhrases.length;
@@ -100,7 +100,7 @@
       {#each currentWords as word, idx (idx)}
         <span
           class="ph-word"
-          style="--delay: {idx * (phase === 'out' ? 28 : 48)}ms;"
+          style="--delay: {idx * (phase === 'out' ? 45 : 70)}ms;"
         >{word}</span>{#if idx < currentWords.length - 1}{' '}{/if}
       {/each}
     </div>
@@ -135,23 +135,24 @@
   .ph-word {
     display: inline-block;
     white-space: nowrap;
-    animation: ph-letter-in 380ms cubic-bezier(0.22, 1, 0.36, 1) var(--delay) both;
+    will-change: opacity, filter, transform;
+    animation: ph-letter-in 680ms cubic-bezier(0.16, 1, 0.3, 1) var(--delay) both;
   }
 
   .scramble-ph.is-out .ph-word {
-    animation: ph-letter-out 240ms cubic-bezier(0.4, 0, 0.2, 1) var(--delay) both;
+    animation: ph-letter-out 440ms cubic-bezier(0.32, 0, 0.24, 1) var(--delay) both;
   }
 
   @keyframes ph-letter-in {
     0% {
       opacity: 0;
-      filter: blur(3.5px);
-      transform: translateY(3px);
+      filter: blur(6px);
+      transform: translateY(4px) scale(0.985);
     }
     100% {
       opacity: 1;
       filter: blur(0px);
-      transform: translateY(0);
+      transform: translateY(0) scale(1);
     }
   }
 
@@ -159,12 +160,12 @@
     0% {
       opacity: 1;
       filter: blur(0px);
-      transform: translateY(0);
+      transform: translateY(0) scale(1);
     }
     100% {
       opacity: 0;
-      filter: blur(3.5px);
-      transform: translateY(-2.5px);
+      filter: blur(6px);
+      transform: translateY(-3px) scale(0.985);
     }
   }
 </style>

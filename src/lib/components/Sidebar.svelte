@@ -9,7 +9,14 @@
   import { smoothReveal } from '../utils/transitions';
   import PopoverTray from './PopoverTray.svelte';
   import ProjectPopover from './ProjectPopover.svelte';
-  import { currentView, sidebarExpanded } from '../stores/config';
+  import {
+    currentView,
+    sidebarExpanded,
+    sidebarWidth,
+    setSidebarWidth,
+    isResizingSidebar,
+    SIDEBAR_DEFAULT_WIDTH,
+  } from '../stores/config';
   import { appearance } from '../stores/appearance';
   import { engine } from '../stores/engine';
   import { chatStore, chatTitling, chatResetNonce, activeChatProjectId } from '../stores/chat';
@@ -125,6 +132,32 @@
     expanded = !expanded;
     sidebarExpanded.set(expanded);
     try { localStorage.setItem('smills_sidebar_open', expanded ? '1' : '0'); } catch {  }
+  }
+
+  function startSidebarResize(e: MouseEvent) {
+    if (!expanded) return;
+    e.preventDefault();
+    e.stopPropagation();
+    isResizingSidebar.set(true);
+    const startX = e.clientX;
+    const startW = $sidebarWidth;
+
+    const onMove = (ev: MouseEvent) => {
+      const delta = ev.clientX - startX;
+      setSidebarWidth(startW + delta);
+    };
+    const onUp = () => {
+      isResizingSidebar.set(false);
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }
+
+  function resetSidebarWidth() {
+    if (!expanded) return;
+    setSidebarWidth(SIDEBAR_DEFAULT_WIDTH);
   }
 
   $effect(() => {
@@ -522,11 +555,17 @@
 
   function startNewInProject(projectId: string | null = null) {
     invoke('reset_inference_slot').catch(() => {});
+    if (projectId) {
+      const proj = $userProjects.find(p => p.id === projectId);
+      if (proj?.collapsed) {
+        updateUserProject(projectId, { collapsed: false });
+      }
+    }
     if (activeHistoryMode === 'code') {
       startNewCodeSession(projectId);
       currentView.set('code');
     } else {
-      chatStore.newConversation(projectId);
+      chatStore.newConversation(projectId, projectId ? { forceNew: true } : undefined);
       currentView.set('chat');
     }
     requestAnimationFrame(() => {
@@ -633,7 +672,9 @@
   let canScrollTop = $state(false);
   let canScrollBottom = $state(false);
 
+  let chatHlX = $state(8);
   let chatHlY = $state(0);
+  let chatHlW = $state(0);
   let chatHlH = $state(29);
   let chatHlVisible = $state(false);
   let chatHlAnimate = $state(false);
@@ -651,13 +692,17 @@
 
     const rowRect = target.getBoundingClientRect();
     const listRect = chatListEl.getBoundingClientRect();
+    const left = rowRect.left - listRect.left + chatListEl.scrollLeft;
     const top = rowRect.top - listRect.top + chatListEl.scrollTop;
+    const width = rowRect.width;
     const height = target.offsetHeight;
-    if (height <= 0) return;
+    if (height <= 0 || width <= 0) return;
 
     if (!chatHlVisible) {
       chatHlAnimate = false;
+      chatHlX = left;
       chatHlY = top;
+      chatHlW = width;
       chatHlH = height;
       requestAnimationFrame(() => {
         chatHlAnimate = true;
@@ -665,7 +710,9 @@
       });
     } else {
       chatHlAnimate = true;
+      chatHlX = left;
       chatHlY = top;
+      chatHlW = width;
       chatHlH = height;
     }
   }
@@ -2594,7 +2641,7 @@
   }}
 />
 
-<aside bind:this={sidebarEl} class="sidebar" class:expanded class:is-transparent={$appearance.sidebarTransparent}>
+<aside bind:this={sidebarEl} class="sidebar" class:expanded class:is-resizing={$isResizingSidebar} class:is-transparent={$appearance.sidebarTransparent}>
   <div class="sidebar-header">
     <button class="sidebar-logo-group" onclick={toggle} aria-label="Toggle sidebar">
       <div class="logo-face-wrapper">
@@ -2651,7 +2698,7 @@
         class="chat-hover-hl"
         class:visible={chatHlVisible}
         class:animate={chatHlAnimate}
-        style="transform: translate3d(0, {chatHlY}px, 0); height: {chatHlH}px;"
+        style="transform: translate3d({chatHlX}px, {chatHlY}px, 0); width: {chatHlW}px; height: {chatHlH}px;"
         aria-hidden="true"
       ></div>
       <div class="sb-history-stage">
@@ -2952,6 +2999,18 @@
       <span class="nav-label">Settings</span>
     </button>
   </div>
+
+  {#if expanded}
+    <div
+      class="sidebar-resize-handle"
+      class:is-active={$isResizingSidebar}
+      onmousedown={startSidebarResize}
+      ondblclick={resetSidebarWidth}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize sidebar"
+    ></div>
+  {/if}
 </aside>
 
 {#if menu}
@@ -3064,8 +3123,9 @@
       class="menu-item"
       data-popover-item
       onclick={() => {
+        const pid = pMenu.project.id;
         closeMenu();
-        startNewInProject(pMenu.project.id);
+        startNewInProject(pid);
       }}
     >
       <Icon name="plus" size={14} strokeWidth={1.9} />
@@ -3549,6 +3609,79 @@
       color 0.3s ease;
   }
 
+  .sidebar.expanded.is-resizing {
+    transition: none !important;
+  }
+
+  .sidebar-resize-handle {
+    position: absolute;
+    right: 0;
+    top: 24px;
+    bottom: 24px;
+    width: 8px;
+    cursor: col-resize;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 1px;
+  }
+
+  .sidebar-resize-handle::after {
+    content: '';
+    width: 3px;
+    height: 100%;
+    border-radius: 999px;
+    opacity: 0;
+    background: linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.02) 0%,
+      rgba(255, 255, 255, 0.22) 18%,
+      rgba(255, 255, 255, 0.22) 82%,
+      rgba(255, 255, 255, 0.02) 100%
+    );
+    transition:
+      opacity 180ms ease,
+      width 160ms ease,
+      background 180ms ease;
+  }
+
+  .sidebar-resize-handle:hover::after,
+  .sidebar-resize-handle.is-active::after {
+    opacity: 1;
+  }
+
+  .sidebar-resize-handle.is-active::after {
+    width: 4px;
+    background: linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.04) 0%,
+      rgba(255, 255, 255, 0.34) 18%,
+      rgba(255, 255, 255, 0.34) 82%,
+      rgba(255, 255, 255, 0.04) 100%
+    );
+  }
+
+  :global(.light-theme) .sidebar-resize-handle::after {
+    background: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.02) 0%,
+      rgba(0, 0, 0, 0.2) 18%,
+      rgba(0, 0, 0, 0.2) 82%,
+      rgba(0, 0, 0, 0.02) 100%
+    );
+  }
+
+  :global(.light-theme) .sidebar-resize-handle.is-active::after {
+    background: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.04) 0%,
+      rgba(0, 0, 0, 0.32) 18%,
+      rgba(0, 0, 0, 0.32) 82%,
+      rgba(0, 0, 0, 0.04) 100%
+    );
+  }
+
   .sidebar-header,
   .sidebar-nav,
   .sidebar-bottom {
@@ -3570,7 +3703,7 @@
     align-items: center;
     gap: 6px;
     height: 34px;
-    width: 226px;
+    width: 100%;
     max-width: 100%;
     box-sizing: border-box;
     border: none;
@@ -3718,7 +3851,7 @@
   }
 
   .nav-item {
-    width: 226px;
+    width: 100%;
     max-width: 100%;
     box-sizing: border-box;
     height: 32px;
@@ -4261,20 +4394,20 @@
 
   .chat-hover-hl {
     position: absolute;
-    left: 8px;
-    right: 8px;
+    left: 0;
     top: 0;
     border-radius: 9.5px;
     background: var(--sidebar-hover, var(--bg-hover));
     opacity: 0;
     pointer-events: none;
     z-index: 0;
-    will-change: transform, height, opacity;
+    will-change: transform, width, height, opacity;
   }
 
   .chat-hover-hl.animate {
     transition:
       transform 230ms cubic-bezier(0.22, 1.15, 0.36, 1),
+      width 200ms cubic-bezier(0.22, 1, 0.36, 1),
       height 180ms cubic-bezier(0.22, 1, 0.36, 1),
       opacity 140ms ease;
   }

@@ -1,6 +1,6 @@
 {
   "name": "smills",
-  "version": "0.1.0-beta",
+  "version": "0.1.1-beta",
   "private": true,
   "description": "Smills — Your ultimate offline AI workspace. Run local models instantly, privately, and natively. By Meromorphic AI.",
   "type": "module",

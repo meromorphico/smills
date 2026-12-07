@@ -108,6 +108,8 @@
     loadPersistedConfig,
     shellAnimating,
     sidebarExpanded,
+    sidebarWidth,
+    isResizingSidebar,
     windowPaused,
     cinematicPlayed,
     welcomeTourPending,
@@ -722,7 +724,8 @@
   }
 
   let cachedSidebarEl: HTMLElement | null = null;
-  let cachedRightPanelEl: HTMLElement | null = null;
+  let cachedCodePanelEl: HTMLElement | null = null;
+  let cachedSettingsPanelEl: HTMLElement | null = null;
   let cachedIslandEl: HTMLElement | null = null;
   let cachedDragEl: HTMLElement | null = null;
   let cachedBlurTopEl: HTMLElement | null = null;
@@ -743,7 +746,12 @@
     if (!cachedSidebarEl || !cachedSidebarEl.isConnected) {
       cachedSidebarEl = appRootEl.querySelector<HTMLElement>('.sidebar');
     }
-    cachedRightPanelEl = appRootEl.querySelector<HTMLElement>('.right-code-panel, .right-settings-panel');
+    if (!cachedCodePanelEl || !cachedCodePanelEl.isConnected) {
+      cachedCodePanelEl = appRootEl.querySelector<HTMLElement>('.right-code-panel');
+    }
+    if (!cachedSettingsPanelEl || !cachedSettingsPanelEl.isConnected) {
+      cachedSettingsPanelEl = appRootEl.querySelector<HTMLElement>('.right-settings-panel');
+    }
     if (!cachedIslandEl || !cachedIslandEl.isConnected) {
       cachedIslandEl = appRootEl.querySelector<HTMLElement>('.window-island');
     }
@@ -764,7 +772,6 @@
     }
 
     const sidebarEl = cachedSidebarEl;
-    const rightPanelEl = cachedRightPanelEl;
     const islandEl = cachedIslandEl;
     const dragEl = cachedDragEl;
 
@@ -777,14 +784,12 @@
     const liveSidebarW = q(
       sidebarEl
         ? sidebarEl.getBoundingClientRect().width * invScaleX
-        : ($sidebarExpanded ? 242 : 50),
+        : ($sidebarExpanded ? $sidebarWidth : 50),
     );
 
-    const liveRightW = q(
-      rightPanelEl
-        ? Math.max(FRAME_R, rightPanelEl.getBoundingClientRect().width * invScaleX)
-        : FRAME_R,
-    );
+    const codeW = cachedCodePanelEl ? cachedCodePanelEl.getBoundingClientRect().width * invScaleX : 0;
+    const settingsW = cachedSettingsPanelEl ? cachedSettingsPanelEl.getBoundingClientRect().width * invScaleX : 0;
+    const liveRightW = q(Math.max(FRAME_R, codeW, settingsW));
 
     const liveIslandW = q(
       islandEl
@@ -977,6 +982,12 @@
     if ($currentView === 'code') {
       syncShellGeometry();
     }
+  });
+
+  $effect(() => {
+    $sidebarWidth;
+    $isResizingSidebar;
+    syncShellGeometry();
   });
 
   $effect(() => {
@@ -1308,6 +1319,8 @@
     class:sidebar-first-run={sidebarFirstRun}
     class:phrase-settled={phraseSettled}
     class:spotlight-unfurl={spotlightExpanding}
+    class:is-resizing-sidebar={$isResizingSidebar}
+    style="--sidebar-expanded-w: {$sidebarWidth}px;"
   >
     <div class="wallpaper-host" bind:this={wallpaperHostEl} aria-hidden="true">
       <AppWallpaper
@@ -1436,20 +1449,19 @@
       </div>
     </div>
 
-    {#if $currentView === 'code'}
-      <aside
-        class="right-code-panel"
-        class:is-open={$canvasStore.open && !dockOpening}
-        class:is-resizing={$isResizingCanvas}
-        style="--code-panel-w: {$canvasStore.open && !dockOpening ? $canvasWidthStore : 0}px;"
-      >
-        <div class="right-code-panel-inner" style="width: {$canvasWidthStore}px;">
-          {#if CanvasPanelComp}
-            <CanvasPanelComp conversation={$activeConversation} />
-          {/if}
-        </div>
-      </aside>
-    {/if}
+    <aside
+      class="right-code-panel"
+      class:is-open={$currentView === 'code' && $canvasStore.open && !dockOpening}
+      class:is-resizing={$isResizingCanvas}
+      style="--code-panel-w: {$currentView === 'code' && $canvasStore.open && !dockOpening ? $canvasWidthStore : 0}px;"
+      aria-hidden={$currentView !== 'code' || !$canvasStore.open}
+    >
+      <div class="right-code-panel-inner" style="width: {$canvasWidthStore}px;">
+        {#if CanvasPanelComp}
+          <CanvasPanelComp conversation={$activeConversation} />
+        {/if}
+      </div>
+    </aside>
 
     <ModelSettingsPanel open={isModelSettingsPanelOpen} />
 
@@ -1523,7 +1535,7 @@
 <style>
   .right-code-panel {
     position: relative;
-    width: var(--frame-r, 5px);
+    width: 0px;
     min-width: 0;
     flex-shrink: 0;
     height: 100%;
@@ -1537,9 +1549,18 @@
     transition: width 0.42s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
+  .right-code-panel:not(.is-open) {
+    pointer-events: none;
+  }
+
   .right-code-panel.is-open {
     width: var(--code-panel-w, 540px);
     transition: width 0.52s cubic-bezier(0.32, 1.24, 0.48, 1);
+  }
+
+  .app-root.is-resizing-sidebar {
+    cursor: col-resize;
+    user-select: none;
   }
 
   .right-code-panel.is-resizing {

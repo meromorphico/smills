@@ -22,14 +22,22 @@
 
 ## Let's Go!
 
-You can download Smills for your device:
+You can download Smills for your device (clicking a link starts the direct download immediately):
 
 | Platform | Format | Direct Download |
 | :--- | :--- | :--- |
-| **Windows** | Setup (.exe) | [Download Smills-Windows.exe](https://github.com/meromorphico/smills/releases/latest/download/Smills-Windows.exe) |
-| **macOS** | Apple Silicon (.dmg) | [Download Smills-macOS.dmg](https://github.com/meromorphico/smills/releases/latest/download/Smills-macOS.dmg) |
-| **Linux** | Universal (.AppImage) | [Download Smills-Linux.AppImage](https://github.com/meromorphico/smills/releases/latest/download/Smills-Linux.AppImage) |
-| **Linux** | Ubuntu / Debian (.deb) | [Download Smills-Linux.deb](https://github.com/meromorphico/smills/releases/latest/download/Smills-Linux.deb) |
+| Windows (x64) | Custom Setup (`.exe`) | [Download Smills-Windows.exe](https://github.com/meromorphico/smills/releases/latest/download/Smills-Windows.exe) |
+| macOS (Apple Silicon) | M1–M5 (`.dmg`) | [Download aarch64.dmg](https://github.com/meromorphico/smills/releases/latest/download/Smills_0.1.1-beta_aarch64.dmg) |
+| macOS (Intel) | x64 (`.dmg`) | [Download x64.dmg](https://github.com/meromorphico/smills/releases/latest/download/Smills_0.1.1-beta_x64.dmg) |
+| Linux (Universal) | x86_64 (`.AppImage`) | [Download AppImage](https://github.com/meromorphico/smills/releases/latest/download/Smills_0.1.1-beta_amd64.AppImage) |
+| Linux (Ubuntu / Debian) | x86_64 (`.deb`) | [Download .deb](https://github.com/meromorphico/smills/releases/latest/download/Smills_0.1.1-beta_amd64.deb) |
+
+> [!WARNING]
+> **Windows SmartScreen & macOS Gatekeeper Notice:**  
+> Because we're two independent 12–13 year old developers and don't have expensive $400/year corporate code-signing certificates yet, Windows SmartScreen (or macOS Gatekeeper) may show an "Unknown publisher" warning when you run the installer.  
+> **Don't worry — there are no viruses!** Smills is 100% open-source, all release binaries are built transparently via GitHub Actions, and you can inspect the entire codebase or build it from source yourself.  
+> - **On Windows:** Click **More info** → **Run anyway**.  
+> - **On macOS:** Right-click the app → **Open** (or run `xattr -cr /Applications/Smills.app` in Terminal).
 
 ---
 

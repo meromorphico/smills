@@ -6,10 +6,42 @@ on:
       - 'v*'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
+  prepare-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create draft release if missing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          tag="v${version}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists."
+          else
+            notes=$(cat <<'EOF'
+          ## What's New
+
+          - Fixed several minor UI display bugs
+          - The sidebar can now be resized
+          - Improved and smoothed out animations
+
+          ---
+
+          See assets below for your platform.
+          EOF
+          )
+            gh release create "$tag" --draft --title "Smills $tag" --notes "$notes"
+          fi
+
   publish-tauri:
-    permissions:
-      contents: write
+    needs: prepare-release
     strategy:
       fail-fast: false
       matrix:
@@ -65,10 +97,15 @@ jobs:
           tagName: v__VERSION__
           releaseName: Smills v__VERSION__
           releaseBody: |
-            **What's New**
-            - Cross-platform release for Windows, macOS, and Linux
+            ## What's New
+
+            - Fixed several minor UI display bugs
+            - The sidebar can now be resized
+            - Improved and smoothed out animations
+
             ---
-            See artifacts below for your platform.
+
+            See assets below for your platform.
           releaseDraft: true
           prerelease: false
           uploadUpdaterJson: true

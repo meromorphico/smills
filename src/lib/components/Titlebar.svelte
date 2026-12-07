@@ -4,7 +4,7 @@
 
   let { isMaximized = false }: { isMaximized?: boolean } = $props();
 
-  const rawVersion = pkg.version || '0.1.0-beta';
+  const rawVersion = pkg.version || '0.1.1-beta';
   const appVersion = rawVersion.replace(/-beta/i, ' Beta');
 
   async function minimize() {

@@ -173,48 +173,4 @@
   }
 
 
-  .icon-btn.mic-btn::after {
-    content: attr(data-tooltip);
-    position: absolute;
-    top: calc(100% + 8px);
-    left: 50%;
-    padding: 4px 10px;
-    border-radius: 9999px;
-    background: #101010;
-    border: none;
-    outline: none;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.78);
-    color: #f0f0f0;
-    font-family: var(--font-sans);
-    font-size: 11px;
-    font-weight: 600;
-    line-height: 1.25;
-    white-space: nowrap;
-    pointer-events: none;
-    z-index: 30;
-    visibility: hidden;
-    opacity: 0;
-    transform: translateX(-50%) translateY(-4px) scale(0.94);
-    transition:
-      opacity 180ms cubic-bezier(0.22, 1, 0.36, 1) 120ms,
-      transform 220ms cubic-bezier(0.22, 1, 0.36, 1) 120ms,
-      visibility 0ms linear 300ms;
-  }
-
-  .icon-btn.mic-btn:hover:not(:disabled)::after {
-    visibility: visible;
-    opacity: 1;
-    transform: translateX(-50%) translateY(0) scale(1);
-    transition:
-      opacity 180ms cubic-bezier(0.22, 1, 0.36, 1) 120ms,
-      transform 220ms cubic-bezier(0.22, 1, 0.36, 1) 120ms,
-      visibility 0ms linear 120ms;
-  }
-
-  :global(.light-theme) .icon-btn.mic-btn::after {
-    background: #f5f5f5;
-    border: none;
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18);
-    color: #121212;
-  }
 </style>

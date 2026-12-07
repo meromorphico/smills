@@ -416,7 +416,14 @@
 
 <aside class="ws-panel">
 
-  <div class="ws-resize-handle" onmousedown={startResize} role="presentation"></div>
+  <div
+    class="ws-resize-handle"
+    class:is-active={$isResizingCanvas}
+    onmousedown={startResize}
+    role="separator"
+    aria-orientation="vertical"
+    aria-label="Resize workspace panel"
+  ></div>
 
   <header class="ws-tabbar" data-tauri-drag-region>
     <button
@@ -905,16 +912,71 @@
 
   .ws-resize-handle {
     position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 6px;
+    left: 3px;
+    top: 24px;
+    bottom: 24px;
+    width: 8px;
     cursor: col-resize;
     z-index: 20;
-    border-radius: 999px;
-    transition: background 180ms ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
-  .ws-resize-handle:hover { background: rgba(255, 255, 255, 0.18); }
+
+  .ws-resize-handle::after {
+    content: '';
+    width: 3px;
+    height: 100%;
+    border-radius: 999px;
+    opacity: 0;
+    background: linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.02) 0%,
+      rgba(255, 255, 255, 0.22) 18%,
+      rgba(255, 255, 255, 0.22) 82%,
+      rgba(255, 255, 255, 0.02) 100%
+    );
+    transition:
+      opacity 180ms ease,
+      width 160ms ease,
+      background 180ms ease;
+  }
+
+  .ws-resize-handle:hover::after,
+  .ws-resize-handle.is-active::after {
+    opacity: 1;
+  }
+
+  .ws-resize-handle.is-active::after {
+    width: 4px;
+    background: linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.04) 0%,
+      rgba(255, 255, 255, 0.34) 18%,
+      rgba(255, 255, 255, 0.34) 82%,
+      rgba(255, 255, 255, 0.04) 100%
+    );
+  }
+
+  :global(.light-theme) .ws-resize-handle::after {
+    background: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.02) 0%,
+      rgba(0, 0, 0, 0.2) 18%,
+      rgba(0, 0, 0, 0.2) 82%,
+      rgba(0, 0, 0, 0.02) 100%
+    );
+  }
+
+  :global(.light-theme) .ws-resize-handle.is-active::after {
+    background: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.04) 0%,
+      rgba(0, 0, 0, 0.32) 18%,
+      rgba(0, 0, 0, 0.32) 82%,
+      rgba(0, 0, 0, 0.04) 100%
+    );
+  }
 
   .ws-tabbar {
     min-height: 44px;

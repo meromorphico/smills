@@ -87,7 +87,7 @@ export default defineConfig(async () => ({
       : undefined,
     watch: {
 
-      ignored: ["**/src-tauri/**", "**/build/**", "**/static/ort/**"],
+      ignored: ["**/src-tauri/**", "**/installer/**", "**/build/**", "**/static/ort/**"],
     },
   },
 }));

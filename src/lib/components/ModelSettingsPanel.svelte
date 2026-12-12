@@ -1027,47 +1027,66 @@
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 2px 12px 16px 14px;
+    padding: 2px 10px 18px 14px;
     display: flex;
     flex-direction: column;
     gap: 8px;
-    scrollbar-width: thin;
     --scroll-fade-top: 0px;
     --scroll-fade-bot: 0px;
     -webkit-mask-image: linear-gradient(
       to bottom,
       transparent 0px,
+      rgba(0, 0, 0, 0.35) calc(var(--scroll-fade-top) * 0.42),
       #000 var(--scroll-fade-top),
       #000 calc(100% - var(--scroll-fade-bot)),
+      rgba(0, 0, 0, 0.35) calc(100% - var(--scroll-fade-bot) * 0.42),
       transparent 100%
     );
     mask-image: linear-gradient(
       to bottom,
       transparent 0px,
+      rgba(0, 0, 0, 0.35) calc(var(--scroll-fade-top) * 0.42),
       #000 var(--scroll-fade-top),
       #000 calc(100% - var(--scroll-fade-bot)),
+      rgba(0, 0, 0, 0.35) calc(100% - var(--scroll-fade-bot) * 0.42),
       transparent 100%
     );
     transition:
-      --scroll-fade-top 220ms ease,
-      --scroll-fade-bot 220ms ease;
+      --scroll-fade-top 280ms cubic-bezier(0.16, 1, 0.3, 1),
+      --scroll-fade-bot 280ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .rsp-scroll.fade-top {
-    --scroll-fade-top: 18px;
+    --scroll-fade-top: 28px;
   }
 
   .rsp-scroll.fade-bot {
-    --scroll-fade-bot: 22px;
+    --scroll-fade-bot: 34px;
   }
 
   .rsp-scroll::-webkit-scrollbar {
-    width: 3px;
+    width: 4px;
+  }
+
+  .rsp-scroll::-webkit-scrollbar-track {
+    background: transparent;
   }
 
   .rsp-scroll::-webkit-scrollbar-thumb {
-    background: var(--shell-hover, rgba(255, 255, 255, 0.14));
+    background: rgba(255, 255, 255, 0.14);
     border-radius: 999px;
+  }
+
+  .rsp-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.28);
+  }
+
+  :global(.light-theme) .rsp-scroll::-webkit-scrollbar-thumb {
+    background: rgba(0, 0, 0, 0.16);
+  }
+
+  :global(.light-theme) .rsp-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(0, 0, 0, 0.3);
   }
 
   .rsp-divider {

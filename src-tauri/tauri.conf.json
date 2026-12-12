@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Smills",
-  "version": "0.1.1-beta",
+  "version": "0.1.2-beta",
   "identifier": "ai.meromorphic.smills",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -58,6 +58,11 @@
     ]
   },
   "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["smills"]
+      }
+    },
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk1MDIwRjlBNjU2Mzk5MTAKUldRUW1XTmxtZzhDbGJTTFBOVDl6dlk4U2hEbGkwTkxQZ1J2YS9DUDViVEcwb0d6WUxiQjlyUVIK",
       "endpoints": [

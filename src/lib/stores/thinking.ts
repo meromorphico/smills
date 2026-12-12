@@ -63,7 +63,34 @@ export const modelThinkingRegistry = writable<Record<string, ThinkingCapability>
   loadJson(REGISTRY_CACHE_KEY, {}),
 );
 
+let suppressThinkingPersist = false;
+let initialPrefsSub = false;
+
+export function reloadThinkingPrefsFromStorage(): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const next = loadJson<Record<string, ThinkingPref>>(PREFS_KEY, {});
+    if (JSON.stringify(get(thinkingPrefs)) === JSON.stringify(next)) return;
+    suppressThinkingPersist = true;
+    thinkingPrefs.set(next);
+    suppressThinkingPersist = false;
+  } catch {}
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', e => {
+    if (e.key === PREFS_KEY) {
+      reloadThinkingPrefsFromStorage();
+    }
+  });
+}
+
 thinkingPrefs.subscribe(map => {
+  if (!initialPrefsSub) {
+    initialPrefsSub = true;
+    return;
+  }
+  if (suppressThinkingPersist) return;
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify(map));
   } catch {}

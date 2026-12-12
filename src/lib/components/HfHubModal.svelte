@@ -4,20 +4,30 @@
   import { fade, fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import Icon from './Icon.svelte';
+  import ProviderIcon from './ProviderIcon.svelte';
   import PopoverTray from './PopoverTray.svelte';
   import Markdown from './Markdown.svelte';
+  import ModelHubGlyph from './ModelHubGlyph.svelte';
   import { prepareStreamingSource } from '../markdown';
+  import { appConfig, setModelHubProvider } from '../stores/config';
+  import { pendingHubDeepLink, clearPendingHubDeepLink, type HubDeepLinkRequest } from '../stores/deepLink';
   import { downloads, downloadsOpen, startDownload, fmtBytes, dlKey, hideCard, revealCard } from '../stores/downloads';
   import { hardwareInfo, fetchHardwareInfo } from '../stores/hardware';
-  import type { HfModel, HfModelDetails, HfQuant } from '../types';
+  import type { HfModel, HfModelDetails, HfQuant, ModelHubProvider, ModelScopeBaseUrl } from '../types';
 
   let { onclose }: { onclose: () => void } = $props();
+
+  let provider = $state<ModelHubProvider>($appConfig.model_hub_provider ?? 'huggingface');
+  const msBaseUrl = $derived($appConfig.modelscope_base_url ?? 'https://www.modelscope.ai');
+  let providerMenuOpen = $state(false);
+  let providerWrapEl = $state<HTMLElement>();
 
   let query = $state('');
   let loading = $state(true);
   let errorNotice = $state('');
   let results = $state<HfModel[]>([]);
   let searchInput = $state<HTMLInputElement>();
+  let searchSeq = 0;
 
   let hfListEl = $state<HTMLDivElement | null>(null);
   let hfDetailEl = $state<HTMLDivElement | null>(null);
@@ -154,6 +164,8 @@
   );
 
   let invokeFn: ((cmd: string, args?: Record<string, unknown>) => Promise<unknown>) | null = null;
+  let hubReady = $state(false);
+  let lastDeepLinkNonce = -1;
 
   onMount(async () => {
 
@@ -166,29 +178,234 @@
       }
     }
     if (!$hardwareInfo) await fetchHardwareInfo();
-    await runSearch('');
-    requestAnimationFrame(() => searchInput?.focus());
+    hubReady = true;
+    const initialDeepLink = $pendingHubDeepLink;
+    if (initialDeepLink) {
+      lastDeepLinkNonce = initialDeepLink.nonce;
+      clearPendingHubDeepLink();
+      await openDeepLinkTarget(initialDeepLink);
+    } else {
+      await runSearch('');
+      requestAnimationFrame(() => searchInput?.focus());
+    }
   });
 
-  async function runSearch(q: string) {
+  $effect(() => {
+    const dl = $pendingHubDeepLink;
+    if (!hubReady || !dl || dl.nonce === lastDeepLinkNonce) return;
+    lastDeepLinkNonce = dl.nonce;
+    clearPendingHubDeepLink();
+    void openDeepLinkTarget(dl);
+  });
+
+  function findMatchingQuant(
+    list: HfQuant[],
+    hint?: { file?: string | null; quant?: string | null },
+  ): HfQuant | null {
+    if (!hint || list.length === 0) return null;
+    const targetFile = hint.file?.trim().toLowerCase();
+    if (targetFile) {
+      const exactFile = list.find(q =>
+        q.parts.some(p => (p.split('/').pop() ?? p).toLowerCase() === targetFile),
+      );
+      if (exactFile) return exactFile;
+      const partialFile = list.find(q =>
+        q.parts.some(p => (p.split('/').pop() ?? p).toLowerCase().includes(targetFile)),
+      );
+      if (partialFile) return partialFile;
+    }
+    const targetQuant = hint.quant?.trim().toLowerCase();
+    if (targetQuant) {
+      const exactQuant = list.find(q => q.label.toLowerCase() === targetQuant);
+      if (exactQuant) return exactQuant;
+      const normTarget = targetQuant.replace(/[-_\s]+/g, '');
+      const normQuant = list.find(
+        q => q.label.toLowerCase().replace(/[-_\s]+/g, '') === normTarget,
+      );
+      if (normQuant) return normQuant;
+      const containsQuant = list.find(q => q.label.toLowerCase().includes(targetQuant));
+      if (containsQuant) return containsQuant;
+    }
+    return null;
+  }
+
+  async function openDeepLinkTarget(dl: HubDeepLinkRequest) {
+    const seq = ++searchSeq;
     errorNotice = '';
     if (!invokeFn) {
-      errorNotice = 'The desktop backend is required for Hugging Face search.';
+      errorNotice = 'The desktop backend is required for model search.';
       loading = false;
       return;
     }
+
+    if (provider !== dl.provider) {
+      provider = dl.provider;
+      setModelHubProvider(dl.provider);
+    }
+    officialOnly = false;
+    query = dl.modelId;
+    resetSelection();
+
+    const targetBaseUrl = dl.provider === 'modelscope' ? msBaseUrl : undefined;
+    const fallbackModel: HfModel = {
+      id: dl.modelId,
+      author: dl.owner,
+      avatar_url: null,
+      likes: 0,
+      downloads: 0,
+      last_modified: '',
+      params_total: null,
+      source: dl.provider,
+      default_branch: dl.provider === 'modelscope' ? 'master' : 'main',
+      web_url:
+        dl.provider === 'modelscope'
+          ? `${msBaseUrl}/models/${dl.modelId}`
+          : `https://huggingface.co/${dl.modelId}`,
+    };
+
+    select(fallbackModel, { file: dl.file, quant: dl.quant });
+
     loading = true;
     try {
-      results = (await invokeFn('hf_search_models', {
-        query: q,
+      const list = (await invokeFn('hf_search_models', {
+        query: dl.modelId,
+        sort: sortBy,
+        official: false,
+        source: dl.provider,
+        baseUrl: targetBaseUrl,
+      })) as HfModel[];
+      if (seq !== searchSeq) return;
+      const hit = list.find(m => m.id.toLowerCase() === dl.modelId.toLowerCase());
+      if (hit) {
+        results = list;
+        if (selected && selected.id.toLowerCase() === hit.id.toLowerCase()) {
+          selected = {
+            ...hit,
+            params_total: hit.params_total ?? selected.params_total,
+            avatar_url: hit.avatar_url ?? selected.avatar_url,
+          };
+        }
+      } else {
+        results = [selected ?? fallbackModel, ...list];
+      }
+    } catch {
+      if (seq !== searchSeq) return;
+      results = [selected ?? fallbackModel];
+    } finally {
+      if (seq === searchSeq) {
+        loading = false;
+      }
+    }
+  }
+
+  function parseHubDeepLink(raw: string): {
+    targetProvider: ModelHubProvider;
+    repoId: string;
+    overrideBaseUrl?: ModelScopeBaseUrl;
+  } | null {
+    const trimmed = raw.trim();
+    const msUrl = trimmed.match(/^https?:\/\/(?:www\.)?(modelscope\.(?:ai|cn))\/models\/([^/\s?#]+\/[^/\s?#]+)/i);
+    if (msUrl) {
+      return {
+        targetProvider: 'modelscope',
+        repoId: msUrl[2],
+        overrideBaseUrl: msUrl[1].toLowerCase().includes('.cn')
+          ? 'https://modelscope.cn'
+          : 'https://www.modelscope.ai',
+      };
+    }
+    const msPrefix = trimmed.match(/^ms:([^/\s]+\/[^/\s]+)$/i);
+    if (msPrefix) {
+      return { targetProvider: 'modelscope', repoId: msPrefix[1] };
+    }
+    const hfUrl = trimmed.match(/^https?:\/\/(?:www\.)?huggingface\.co\/([^/\s?#]+\/[^/\s?#]+)/i);
+    if (hfUrl) {
+      return { targetProvider: 'huggingface', repoId: hfUrl[1] };
+    }
+    const hfPrefix = trimmed.match(/^hf:([^/\s]+\/[^/\s]+)$/i);
+    if (hfPrefix) {
+      return { targetProvider: 'huggingface', repoId: hfPrefix[1] };
+    }
+    return null;
+  }
+
+  function resetSelection() {
+    selectToken++;
+    selected = null;
+    detail = null;
+    detailLoading = false;
+    detailError = '';
+    readmeRaw = '';
+    revealedLen = 0;
+    quants = null;
+    quantOpen = false;
+    quantPickedLabel = null;
+    launching = false;
+    stopReveal();
+  }
+
+  function switchProvider(next: ModelHubProvider) {
+    providerMenuOpen = false;
+    if (next === provider) return;
+    provider = next;
+    setModelHubProvider(next);
+    resetSelection();
+    void runSearch(query);
+  }
+
+  async function runSearch(q: string) {
+    const seq = ++searchSeq;
+    errorNotice = '';
+    if (!invokeFn) {
+      errorNotice = 'The desktop backend is required for model search.';
+      loading = false;
+      return;
+    }
+
+    let effectiveProvider = provider;
+    let effectiveQuery = q;
+    let effectiveBaseUrl: ModelScopeBaseUrl = msBaseUrl;
+    let autoOpenRepo: string | null = null;
+
+    const deepLink = parseHubDeepLink(q);
+    if (deepLink) {
+      effectiveProvider = deepLink.targetProvider;
+      effectiveQuery = deepLink.repoId;
+      autoOpenRepo = deepLink.repoId.toLowerCase();
+      if (deepLink.overrideBaseUrl) {
+        effectiveBaseUrl = deepLink.overrideBaseUrl;
+      }
+      if (provider !== effectiveProvider) {
+        provider = effectiveProvider;
+        setModelHubProvider(effectiveProvider);
+        resetSelection();
+      }
+      query = deepLink.repoId;
+    }
+
+    loading = true;
+    try {
+      const list = (await invokeFn('hf_search_models', {
+        query: effectiveQuery,
         sort: sortBy,
         official: officialOnly,
+        source: effectiveProvider,
+        baseUrl: effectiveProvider === 'modelscope' ? effectiveBaseUrl : undefined,
       })) as HfModel[];
+      if (seq !== searchSeq) return;
+      results = list;
+      if (autoOpenRepo) {
+        const hit = list.find(m => m.id.toLowerCase() === autoOpenRepo);
+        if (hit) select(hit);
+      }
     } catch (e) {
+      if (seq !== searchSeq) return;
       errorNotice = String(e).replace(/^Error:\s*/, '') || 'Search failed.';
       results = [];
     } finally {
-      loading = false;
+      if (seq === searchSeq) {
+        loading = false;
+      }
     }
   }
 
@@ -205,9 +422,14 @@
     runSearch(query);
   }
 
-  function select(m: HfModel) {
+  function select(
+    m: HfModel,
+    quantHint?: { file?: string | null; quant?: string | null },
+  ) {
     selectToken++;
     const token = selectToken;
+    const itemSource: ModelHubProvider = m.source ?? provider;
+    const itemBaseUrl = itemSource === 'modelscope' ? msBaseUrl : undefined;
     selected = m;
     detail = null;
     detailLoading = true;
@@ -226,44 +448,80 @@
       return;
     }
 
-    invokeFn('hf_model_details', { modelId: m.id })
+    invokeFn('hf_model_details', {
+      modelId: m.id,
+      source: itemSource,
+      baseUrl: itemBaseUrl,
+    })
       .then(d => {
         if (token !== selectToken) return;
-        detail = d as HfModelDetails;
+        const det = d as HfModelDetails;
+        detail = det;
         detailLoading = false;
+        if (selected && selected.id.toLowerCase() === det.id.toLowerCase()) {
+          selected = {
+            ...selected,
+            author: selected.author || det.author,
+            avatar_url: selected.avatar_url ?? det.avatar_url ?? null,
+            params_total: selected.params_total ?? det.params_total,
+            likes: selected.likes || det.likes,
+            downloads: selected.downloads || det.downloads,
+            default_branch: selected.default_branch ?? det.default_branch,
+            web_url: selected.web_url ?? det.web_url,
+          };
+        }
         if (!invokeFn) return;
 
-        invokeFn('hf_quants', { modelId: m.id })
+        const branch = det.default_branch || m.default_branch || (itemSource === 'modelscope' ? 'master' : 'main');
+
+        invokeFn('hf_quants', {
+          modelId: m.id,
+          source: itemSource,
+          revision: branch,
+          baseUrl: itemBaseUrl,
+        })
           .then(qs => {
             if (token !== selectToken) return;
             const list = qs as HfQuant[];
             quants = list;
 
-            const pool =
-              sortBy === 'compat' ? list.filter(q => fitOfBytes(q.size) !== 'red') : list;
-            const preferred = pool.find(q => q.label === 'Q4_K_M') ?? pool[0] ?? list[0];
-            quantPickedLabel = preferred?.label ?? null;
+            const matched = findMatchingQuant(list, quantHint);
+            if (matched) {
+              quantPickedLabel = matched.label;
+            } else {
+              const validList = list.filter(q => !q.incomplete);
+              const poolBase = validList.length > 0 ? validList : list;
+              const pool =
+                sortBy === 'compat' ? poolBase.filter(q => fitOfBytes(q.size) !== 'red') : poolBase;
+              const preferred = pool.find(q => q.label === 'Q4_K_M') ?? pool[0] ?? poolBase[0];
+              quantPickedLabel = preferred?.label ?? null;
+            }
           })
           .catch(() => {
             if (token !== selectToken) return;
             quants = [];
+          });
+
+        invokeFn('hf_readme', {
+          modelId: m.id,
+          source: itemSource,
+          revision: branch,
+          baseUrl: itemBaseUrl,
+        })
+          .then(r => {
+            if (token !== selectToken) return;
+            readmeRaw = rewriteAssets(stripFrontMatter(String(r)), m.id, itemSource, branch, itemBaseUrl);
+            startReveal(token);
+          })
+          .catch(() => {
+            if (token !== selectToken) return;
+            readmeRaw = '';
           });
       })
       .catch(e => {
         if (token !== selectToken) return;
         detailLoading = false;
         detailError = String(e).replace(/^Error:\s*/, '') || 'Failed to load model.';
-      });
-
-    invokeFn('hf_readme', { modelId: m.id })
-      .then(r => {
-        if (token !== selectToken) return;
-        readmeRaw = rewriteAssets(stripFrontMatter(String(r)), m.id);
-        startReveal(token);
-      })
-      .catch(() => {
-        if (token !== selectToken) return;
-        readmeRaw = '';
       });
   }
 
@@ -288,7 +546,17 @@
   }
 
   async function runFlight(from: DOMRect | null, key: string) {
-    startDownload(selected!.id, picked!.parts[0], picked!.parts, picked!.size).then(id => {
+    const sel = selected!;
+    const q = picked!;
+    const itemSource: ModelHubProvider = sel.source ?? provider;
+    startDownload(sel.id, q.parts[0], q.parts, q.size, {
+      source: itemSource,
+      baseUrl: itemSource === 'modelscope' ? msBaseUrl : undefined,
+      revision: q.revision ?? detail?.default_branch ?? sel.default_branch,
+      partHashes: q.part_hashes,
+      partSizes: q.part_sizes,
+      avatarUrl: sel.avatar_url ?? detail?.avatar_url,
+    }).then(id => {
       if (id == null) {
         revealCard(key);
         errorNotice = 'Download failed to start.';
@@ -399,17 +667,31 @@
     return m ? md.slice(m[0].length) : md;
   }
 
-  function rewriteAssets(md: string, repoId: string): string {
+  function rewriteAssets(
+    md: string,
+    repoId: string,
+    source: ModelHubProvider = 'huggingface',
+    branch: string = 'main',
+    baseUrl: string = msBaseUrl,
+  ): string {
+    const [owner, name] = repoId.split('/');
     const base = `https://huggingface.co/${repoId}/resolve/main`;
     const normalizeImgUrl = (src: string): string => {
       const trimmed = src.trim();
-      if (/^(https?:|data:)/.test(trimmed)) {
-        return trimmed.replace(
-          /^(https?:\/\/huggingface\.co\/[^/]+\/[^/]+)\/blob\/(main|master)\//i,
-          '$1/resolve/$2/',
-        );
+      if (/^(https?:|data:|#)/.test(trimmed)) {
+        if (source === 'huggingface') {
+          return trimmed.replace(
+            /^(https?:\/\/huggingface\.co\/[^/]+\/[^/]+)\/blob\/(main|master)\//i,
+            '$1/resolve/$2/',
+          );
+        }
+        return trimmed;
       }
-      return `${base}/${trimmed.replace(/^\.?[/]/, '')}`;
+      const cleanPath = trimmed.replace(/^\.?[/]/, '');
+      if (source === 'modelscope' && owner && name) {
+        return `${baseUrl}/api/v1/models/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/repo?Revision=${encodeURIComponent(branch || 'master')}&FilePath=${encodeURIComponent(cleanPath)}&View=true`;
+      }
+      return `${base}/${cleanPath}`;
     };
     return md
       .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_full, alt: string, src: string) => {
@@ -452,9 +734,15 @@
     return String(n);
   }
 
-  async function openOnHf() {
+  async function openOnHub() {
     if (!selected) return;
-    const url = `https://huggingface.co/${selected.id}`;
+    const itemSource: ModelHubProvider = detail?.source ?? selected.source ?? provider;
+    const url =
+      detail?.web_url ||
+      selected.web_url ||
+      (itemSource === 'modelscope'
+        ? `${msBaseUrl}/models/${selected.id}`
+        : `https://huggingface.co/${selected.id}`);
     try {
       const { openUrl } = await import('@tauri-apps/plugin-opener');
       await openUrl(url);
@@ -480,6 +768,10 @@
 
   function onKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
+      if (providerMenuOpen) {
+        providerMenuOpen = false;
+        return;
+      }
       if (sortOpen) {
         sortOpen = false;
         return;
@@ -489,7 +781,11 @@
   }
 
   function onGlobalClick(e: MouseEvent) {
-    if (sortOpen && sortWrapEl && !sortWrapEl.contains(e.target as Node)) sortOpen = false;
+    const target = e.target as Node;
+    if (providerMenuOpen && providerWrapEl && !providerWrapEl.contains(target)) {
+      providerMenuOpen = false;
+    }
+    if (sortOpen && sortWrapEl && !sortWrapEl.contains(target)) sortOpen = false;
   }
 
   onDestroy(() => {
@@ -503,10 +799,10 @@
 <div
   class="hf-overlay"
   onclick={onOverlayClick}
-  onkeydown={e => e.key === 'Escape' && !sortOpen && onclose()}
+  onkeydown={e => e.key === 'Escape' && !sortOpen && !providerMenuOpen && onclose()}
   role="dialog"
   aria-modal="true"
-  aria-label="New model from Hugging Face"
+  aria-label={provider === 'modelscope' ? 'New model from ModelScope' : 'New model from Hugging Face'}
   tabindex="-1"
   transition:fade={{ duration: 180 }}
 >
@@ -519,6 +815,83 @@
     <header class="hf-head">
       <div class="hf-head-left">
         <div class="hf-title">New Model</div>
+
+        <div class="hf-provider-wrap" class:is-open={providerMenuOpen} bind:this={providerWrapEl}>
+          <button
+            type="button"
+            class="hf-provider-btn"
+            onclick={e => {
+              e.stopPropagation();
+              providerMenuOpen = !providerMenuOpen;
+            }}
+            aria-expanded={providerMenuOpen}
+            aria-haspopup="listbox"
+            aria-label="Model download provider"
+            title={provider === 'modelscope' ? 'ModelScope' : 'Hugging Face'}
+          >
+            <span class="hf-provider-logo">
+              <ProviderIcon {provider} size={16} />
+            </span>
+            <svg
+              class="hf-provider-chevron"
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+
+          <div
+            class="hf-provider-panel"
+            role="listbox"
+            aria-label="Choose model provider"
+            aria-hidden={!providerMenuOpen}
+            inert={!providerMenuOpen}
+          >
+            <div class="hf-provider-list">
+              <button
+                type="button"
+                role="option"
+                aria-selected={provider === 'huggingface'}
+                class="hf-provider-opt"
+                class:selected={provider === 'huggingface'}
+                onclick={() => switchProvider('huggingface')}
+              >
+                <span class="hf-provider-opt-left">
+                  <ProviderIcon provider="huggingface" size={16} />
+                  <span>Hugging Face</span>
+                </span>
+                {#if provider === 'huggingface'}
+                  <span class="hf-provider-check"><Icon name="check" size={13} strokeWidth={2.5} /></span>
+                {/if}
+              </button>
+              <button
+                type="button"
+                role="option"
+                aria-selected={provider === 'modelscope'}
+                class="hf-provider-opt"
+                class:selected={provider === 'modelscope'}
+                onclick={() => switchProvider('modelscope')}
+              >
+                <span class="hf-provider-opt-left">
+                  <ProviderIcon provider="modelscope" size={16} />
+                  <span>ModelScope</span>
+                </span>
+                {#if provider === 'modelscope'}
+                  <span class="hf-provider-check"><Icon name="check" size={13} strokeWidth={2.5} /></span>
+                {/if}
+              </button>
+            </div>
+          </div>
+        </div>
+
         <div class="hf-seg" class:alt={officialOnly} role="tablist" aria-label="Model source">
           <span class="hf-seg-knob" aria-hidden="true"></span>
           <button
@@ -549,8 +922,8 @@
         bind:value={query}
         oninput={onInput}
         onkeydown={onSearchKeydown}
-        placeholder="Search models on Hugging Face..."
-        aria-label="Search models on Hugging Face"
+        placeholder={provider === 'modelscope' ? 'Search models on ModelScope...' : 'Search models on Hugging Face...'}
+        aria-label={provider === 'modelscope' ? 'Search models on ModelScope' : 'Search models on Hugging Face'}
         spellcheck="false"
       />
       <div class="hf-sort-wrap" bind:this={sortWrapEl}>
@@ -608,9 +981,7 @@
       >
         {#if loading}
           <div class="hf-loader">
-            <div class="typing-dots hf-dots">
-              <span></span><span></span><span></span>
-            </div>
+            <ModelHubGlyph size={32} />
             <span class="hf-loader-text">Loading models</span>
           </div>
         {:else if errorNotice}
@@ -646,7 +1017,7 @@
               <span class="hf-row-info">
                 <span class="hf-row-name">
                   <span class="hf-row-name-text">{m.id}</span>
-                  {#if m.author === 'meromorphic'}
+                  {#if m.author === 'meromorphic' || m.author.toLowerCase() === 'faunix' || m.is_official}
                     <span class="hf-official">
                       <Icon name="check" size={9} strokeWidth={3.4} />
                     </span>
@@ -679,9 +1050,7 @@
           >
           {#if detailLoading}
             <div class="hf-loader">
-              <div class="typing-dots hf-dots">
-                <span></span><span></span><span></span>
-              </div>
+              <ModelHubGlyph size={32} />
               <span class="hf-loader-text">Loading model</span>
             </div>
           {:else if detailError}
@@ -704,7 +1073,7 @@
               <div class="hf-detail-id">
                 <span class="hf-detail-name">
                   <span class="hf-detail-name-text">{detail.id}</span>
-                  {#if detail.author === 'meromorphic' || selected.author === 'meromorphic'}
+                  {#if detail.author === 'meromorphic' || selected.author === 'meromorphic' || detail.author.toLowerCase() === 'faunix' || selected.is_official}
                     <span class="hf-official">
                       <Icon name="check" size={10} strokeWidth={3.4} />
                     </span>
@@ -715,17 +1084,11 @@
                   <span class="hf-meta-item"><Icon name="heart" size={12} strokeWidth={2.2} /> {fmtNum(detail.likes)}</span>
                 </span>
               </div>
-              <button class="hf-open-btn" onclick={openOnHf}>
-                <svg class="hf-open-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <circle cx="12" cy="11.5" r="8.4" stroke="currentColor" stroke-width="1.8" />
-                  <path d="M7.6 10.2C8.1 9.1 9.5 9.1 10 10.2M14 10.2C14.5 9.1 15.9 9.1 16.4 10.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-                  <circle cx="7.1" cy="12.1" r="0.85" fill="currentColor" />
-                  <circle cx="16.9" cy="12.1" r="0.85" fill="currentColor" />
-                  <path d="M9.1 12.6Q12 13.3 14.9 12.6C14.7 15.1 13.5 16.2 12 16.2C10.5 16.2 9.3 15.1 9.1 12.6Z" fill="currentColor" />
-                  <path d="M4.6 20.6C3.7 19.3 3.2 17.5 3.4 15.9C3.6 15 4.6 15.1 5 16.1L5.6 14.3C5.9 13.6 6.8 13.8 6.8 14.7L6.9 16.7L7.8 14.7C8.1 14 9 14.4 8.8 15.2L8.3 17.3L9.4 15.9C9.9 15.3 10.7 15.9 10.2 16.7L9.3 18.8C8.6 20.3 6.4 21.4 4.6 20.6Z" fill="#ffffff" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round" />
-                  <path d="M19.4 20.6C20.3 19.3 20.8 17.5 20.6 15.9C20.4 15 19.4 15.1 19 16.1L18.4 14.3C18.1 13.6 17.2 13.8 17.2 14.7L17.1 16.7L16.2 14.7C15.9 14 15 14.4 15.2 15.2L15.7 17.3L14.6 15.9C14.1 15.3 13.3 15.9 13.8 16.7L14.7 18.8C15.4 20.3 17.6 21.4 19.4 20.6Z" fill="#ffffff" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round" />
-                </svg>
-                <span>Open on HF</span>
+              <button class="hf-open-btn" onclick={openOnHub}>
+                <span class="hf-open-icon">
+                  <ProviderIcon provider={detail.source ?? selected.source ?? provider} size={16} />
+                </span>
+                <span>{(detail.source ?? selected.source ?? provider) === 'modelscope' ? 'Open on ModelScope' : 'Open on HF'}</span>
               </button>
             </div>
 
@@ -798,7 +1161,8 @@
                         e.stopPropagation();
                         startDl();
                       }}
-                      disabled={!picked}
+                      disabled={!picked || picked.incomplete}
+                      title={picked?.incomplete ? 'Incomplete split GGUF shards in repository' : undefined}
                     >
                       <Icon name="download" size={14} strokeWidth={2.2} />
                       <span>Download</span>
@@ -818,17 +1182,22 @@
                     <button
                       class="hf-quant-item"
                       class:picked={q.label === quantPickedLabel}
+                      class:disabled-item={q.incomplete}
                       data-popover-item
                       onclick={() => {
+                        if (q.incomplete) return;
                         quantPickedLabel = q.label;
                         quantOpen = false;
                       }}
+                      disabled={q.incomplete}
                       role="option"
                       aria-selected={q.label === quantPickedLabel}
                     >
                       <span class="hf-quant-item-left">
                         <span class="hf-quant-item-label">{q.label}</span>
-                        {#if fitOfBytes(q.size)}
+                        {#if q.incomplete}
+                          <span class="hf-quant-incomplete">incomplete</span>
+                        {:else if fitOfBytes(q.size)}
                           <span
                             class="hf-qfit"
                             onmouseenter={e => showQtip(e, fitOfBytes(q.size)!)}
@@ -850,9 +1219,7 @@
               <div class="hf-readme-head">README</div>
               {#if !readmeRaw}
                 <div class="hf-readme-loading">
-                  <div class="typing-dots hf-dots">
-                    <span></span><span></span><span></span>
-                  </div>
+                  <ModelHubGlyph size={24} />
                 </div>
               {:else}
                 <div class="hf-readme-body">
@@ -923,6 +1290,8 @@
   }
 
   .hf-head {
+    position: relative;
+    z-index: 40;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -932,13 +1301,159 @@
   .hf-head-left {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 10px;
   }
 
   .hf-title {
     font-size: 18px;
     font-weight: 800;
     letter-spacing: -0.3px;
+    margin-right: 2px;
+  }
+
+  .hf-provider-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    z-index: 80;
+  }
+
+  .hf-provider-btn {
+    height: 30px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    --hf-hand-fill: #1b1b1b;
+    transition: background-color 0.18s ease, transform 0.16s ease;
+  }
+
+  .hf-provider-btn:hover,
+  .hf-provider-wrap.is-open .hf-provider-btn {
+    background: rgba(255, 255, 255, 0.13);
+  }
+
+  .hf-provider-btn:active {
+    transform: scale(0.96);
+  }
+
+  .hf-provider-logo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+  }
+
+  .hf-provider-chevron {
+    color: var(--text-faint);
+    transition: transform 0.36s cubic-bezier(0.32, 1.32, 0.56, 1), color 0.18s ease;
+  }
+
+  .hf-provider-wrap.is-open .hf-provider-chevron {
+    transform: rotate(180deg);
+    color: #fff;
+  }
+
+  .hf-provider-panel {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    width: 196px;
+    padding: 7px;
+    box-sizing: border-box;
+    border-radius: 22px;
+    z-index: 120;
+    background: rgba(24, 24, 24, 0.96);
+    backdrop-filter: blur(28px);
+    -webkit-backdrop-filter: blur(28px);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.68);
+    --hf-hand-fill: #181818;
+    pointer-events: none;
+    visibility: hidden;
+    transform-origin: top left;
+    transform: translate3d(-4px, -18px, 0) scale(0.82, 0.4);
+    opacity: 0;
+    filter: blur(6px);
+    transition:
+      transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+      opacity 0.15s ease-in,
+      filter 0.18s ease-in,
+      visibility 0s linear 0.24s;
+  }
+
+  .hf-provider-wrap.is-open .hf-provider-panel {
+    pointer-events: auto;
+    visibility: visible;
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+    filter: blur(0px);
+    transition:
+      transform 0.38s cubic-bezier(0.32, 1.32, 0.56, 1),
+      opacity 0.18s ease-out 0.03s,
+      filter 0.2s ease-out 0.03s,
+      visibility 0s linear 0s;
+  }
+
+  .hf-provider-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+  }
+
+  .hf-provider-opt {
+    width: 100%;
+    height: 34px;
+    padding: 0 11px;
+    border: none;
+    outline: none;
+    border-radius: 999px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.74);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+  }
+
+  .hf-provider-opt:hover {
+    background: rgba(255, 255, 255, 0.09);
+    color: #ffffff;
+  }
+
+  .hf-provider-opt:active {
+    transform: scale(0.97);
+  }
+
+  .hf-provider-opt.selected {
+    background: rgba(255, 255, 255, 0.15);
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  .hf-provider-opt-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .hf-provider-check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    flex-shrink: 0;
   }
 
   .hf-seg {
@@ -958,7 +1473,7 @@
     width: calc(50% - 3px);
     border-radius: 999px;
     background: #fff;
-    box-shadow: 0 2px 10px rgba(255, 255, 255, 0.18);
+    box-shadow: none;
     transition: transform 0.32s cubic-bezier(0.34, 1.3, 0.5, 1);
     z-index: 0;
   }
@@ -1178,18 +1693,45 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 14px;
-  }
-
-  .hf-dots span {
-    width: 7px;
-    height: 7px;
+    gap: 12px;
   }
 
   .hf-loader-text {
     font-size: 12px;
-    color: var(--text-faint);
     font-family: var(--font-mono);
+    background: linear-gradient(
+      100deg,
+      rgba(255, 255, 255, 0.36) 0%,
+      rgba(255, 255, 255, 0.36) 36%,
+      rgba(255, 255, 255, 0.96) 50%,
+      rgba(255, 255, 255, 0.36) 64%,
+      rgba(255, 255, 255, 0.36) 100%
+    );
+    background-size: 260% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: hf-loader-wave 2.2s linear infinite;
+  }
+
+  :global(.light-theme) .hf-loader-text {
+    background: linear-gradient(
+      100deg,
+      rgba(18, 18, 18, 0.36) 0%,
+      rgba(18, 18, 18, 0.36) 36%,
+      #000000 50%,
+      rgba(18, 18, 18, 0.36) 64%,
+      rgba(18, 18, 18, 0.36) 100%
+    );
+    background-size: 260% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  @keyframes hf-loader-wave {
+    from { background-position: 115% 0; }
+    to   { background-position: -15% 0; }
   }
 
   .hf-state {
@@ -1303,7 +1845,7 @@
     border-radius: 50%;
     background: #fff;
     color: #000;
-    box-shadow: 0 0 8px rgba(255, 255, 255, 0.25);
+    box-shadow: none;
     flex-shrink: 0;
   }
 
@@ -1501,6 +2043,20 @@
   .hf-quant-item-label {
     font-weight: 700;
     color: #fff;
+  }
+
+  .hf-quant-item.disabled-item {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .hf-quant-incomplete {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(248, 113, 113, 0.16);
+    color: #f87171;
   }
 
   .hf-quant-item-left {
@@ -1716,6 +2272,10 @@
   }
 
   .hf-open-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    --hf-hand-fill: #ffffff;
     flex-shrink: 0;
     transition: transform 0.2s cubic-bezier(0.34, 1.45, 0.5, 1);
   }

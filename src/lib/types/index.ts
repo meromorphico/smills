@@ -195,6 +195,9 @@ export interface HardwareInfo {
 }
 
 
+export type ModelHubProvider = 'huggingface' | 'modelscope';
+export type ModelScopeBaseUrl = 'https://www.modelscope.ai' | 'https://modelscope.cn';
+
 export interface HfModel {
   id: string;
   author: string;
@@ -205,6 +208,10 @@ export interface HfModel {
   last_modified: string;
 
   params_total: number | null;
+  source?: ModelHubProvider;
+  is_official?: boolean;
+  default_branch?: string;
+  web_url?: string;
 }
 
 
@@ -216,6 +223,10 @@ export interface HfModelDetails {
   context_length: number | null;
   downloads: number;
   likes: number;
+  source?: ModelHubProvider;
+  default_branch?: string;
+  web_url?: string;
+  avatar_url?: string | null;
 }
 
 
@@ -223,6 +234,10 @@ export interface HfQuant {
   label: string;
   size: number;
   parts: string[];
+  revision?: string | null;
+  part_hashes?: Record<string, string>;
+  part_sizes?: Record<string, number>;
+  incomplete?: boolean;
 }
 
 
@@ -495,6 +510,8 @@ export interface Conversation {
 export interface AppConfig {
   crt_enabled: boolean;
   auto_generate_titles: boolean;
+  model_hub_provider?: ModelHubProvider;
+  modelscope_base_url?: ModelScopeBaseUrl;
 }
 
 export type WebSearchProvider = 'duckduckgo' | 'searxng' | 'tavily' | 'exa' | 'serper' | 'jina';

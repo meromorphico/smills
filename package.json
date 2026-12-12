@@ -1,6 +1,6 @@
 {
   "name": "smills",
-  "version": "0.1.1-beta",
+  "version": "0.1.2-beta",
   "private": true,
   "description": "Smills — Your ultimate offline AI workspace. Run local models instantly, privately, and natively. By Meromorphic AI.",
   "type": "module",
@@ -17,6 +17,7 @@
     "@fontsource/nunito": "^5.3.0",
     "@huggingface/transformers": "^4.3.2",
     "@tauri-apps/api": "^2.12.4",
+    "@tauri-apps/plugin-deep-link": "^2.6.3",
     "@tauri-apps/plugin-dialog": "^2.7.2",
     "@tauri-apps/plugin-opener": "^2",
     "@tauri-apps/plugin-process": "^2.4.0",

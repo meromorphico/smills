@@ -51,9 +51,9 @@
   --r-md: 18px;
   --r-lg: 24px;
   --r-xl: 30px;
-  --sidebar-w: 50px;
+  --sidebar-w: 44px;
   --sidebar-expanded-w: 242px;
-  --sidebar-cur-w: 50px;
+  --sidebar-cur-w: 44px;
   --right-panel-cur-w: 5px;
   --island-cur-w: 210px;
 
@@ -85,7 +85,7 @@
   --frame-t: 5px;
   --frame-r: 5px;
   --frame-b: 5px;
-  --canvas-r: 26px;
+  --canvas-r: 32px;
   --island-h: 29px;
   --island-r: 14px;
 
@@ -1426,6 +1426,16 @@ html, body {
 .app-root.entrance-settled .code-input-area:not(.docked) .input-textarea,
 .app-root.entrance-settled .code-input-area:not(.docked) .composer-editor,
 .app-root.entrance-settled .code-input-area:not(.docked) .input-bottom {
+  animation: none !important;
+  opacity: 1 !important;
+}
+
+.app-root.entrance-settled .view-layer:not(.is-leaving) .chat-hero-phrase-container:not(.exiting):not(.leaving-hero-phrase),
+.app-root.entrance-settled .view-layer:not(.is-leaving) .code-hero-phrase-container:not(.exiting):not(.leaving-hero-phrase),
+.app-root.entrance-settled .view-layer:not(.is-leaving) .code-project-wrap:not(.leaving-project-wrap),
+.app-root.entrance-settled .view-layer:not(.is-leaving) .chat-messages,
+.app-root.entrance-settled .view-layer:not(.is-leaving) .code-messages,
+.app-root.entrance-settled .view-layer:not(.is-leaving) .code-conversation {
   animation: none !important;
   opacity: 1 !important;
 }

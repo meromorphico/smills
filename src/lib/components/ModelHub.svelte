@@ -1,6 +1,7 @@
 ﻿<script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import { currentView } from '../stores/config';
+  import { currentView, appConfig } from '../stores/config';
+  import { pendingHubDeepLink } from '../stores/deepLink';
   import { engine, models, modelsDir, stopModel, refreshLibrary } from '../stores/engine';
   import Icon from './Icon.svelte';
   import PixelTriDots from './PixelTriDots.svelte';
@@ -19,6 +20,12 @@
     bottom: 0,
   });
   let showHfModal = $state(false);
+
+  $effect(() => {
+    if ($pendingHubDeepLink) {
+      showHfModal = true;
+    }
+  });
 
   let invokeFn: ((cmd: string, args?: Record<string, unknown>) => Promise<unknown>) | null = null;
   let pollInterval: ReturnType<typeof setInterval> | null = null;
@@ -89,7 +96,12 @@
     mmprojDownloads = { ...mmprojDownloads, [fileName]: { id: -1, pct: 0 } };
     errorNotice = null;
     try {
-      const dlId = await invokeFn<number>('hf_download_mmproj_for_local', { fileName, file_name: fileName });
+      const dlId = await invokeFn<number>('hf_download_mmproj_for_local', {
+        fileName,
+        file_name: fileName,
+        source: $appConfig.model_hub_provider,
+        baseUrl: $appConfig.modelscope_base_url,
+      });
       mmprojDownloads = { ...mmprojDownloads, [fileName]: { id: dlId, pct: 0 } };
       const { listen } = await import('@tauri-apps/api/event');
       const unlisten = await listen<{ id: number; total: number; downloaded: number; status: string; error?: string | null }>('hf-download', (ev) => {

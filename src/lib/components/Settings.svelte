@@ -10,6 +10,7 @@
   import Appearance from './settings/Appearance.svelte';
   import Runtime from './settings/Runtime.svelte';
   import WebSearchSettings from './settings/WebSearchSettings.svelte';
+  import ModelDownloaderSettings from './settings/ModelDownloaderSettings.svelte';
   import LogsPanel from './settings/LogsPanel.svelte';
 
   type SettingsTab = 'general' | 'appearance' | 'dependencies' | 'hardware' | 'logs';
@@ -271,6 +272,8 @@
                     aria-label="Toggle auto-generate chat titles"
                   ></button>
                 </div>
+
+                <ModelDownloaderSettings />
 
                 <WebSearchSettings />
               </div>

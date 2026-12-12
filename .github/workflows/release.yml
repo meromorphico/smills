@@ -28,9 +28,13 @@ jobs:
             notes=$(cat <<'EOF'
           ## What's New
 
-          - Fixed several minor UI display bugs
-          - The sidebar can now be resized
-          - Improved and smoothed out animations
+          - Added ModelScope support in Model Hub (switch between HF and ModelScope)
+          - Added smills:// deep-link support to open models directly
+          - Redesigned Model Hub UI and loading animations
+          - Redesigned the Downloads panel
+          - Improved and redesigned Spotlight
+          - Slightly redesigned the Smills update notification panel
+          - Fixed bugs and made minor UI improvements in Chat and across the app
 
           ---
 
@@ -99,9 +103,13 @@ jobs:
           releaseBody: |
             ## What's New
 
-            - Fixed several minor UI display bugs
-            - The sidebar can now be resized
-            - Improved and smoothed out animations
+            - Added ModelScope support in Model Hub (switch between HF and ModelScope)
+            - Added smills:// deep-link support to open models directly
+            - Redesigned Model Hub UI and loading animations
+            - Redesigned the Downloads panel
+            - Improved and redesigned Spotlight
+            - Slightly redesigned the Smills update notification panel
+            - Fixed bugs and made minor UI improvements in Chat and across the app
 
             ---
 
@@ -110,6 +118,124 @@ jobs:
           prerelease: false
           uploadUpdaterJson: true
           args: ${{ matrix.args }}
+
+      - name: Upload unversioned macOS arm64 installer copy
+        if: matrix.target == 'aarch64-apple-darwin'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          dmgs=(src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*_aarch64.dmg)
+          if [ "${#dmgs[@]}" -ne 1 ]; then
+            echo "Expected exactly 1 aarch64 DMG, found ${#dmgs[@]}" >&2
+            ls -la src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/ || true
+            exit 1
+          fi
+          cp "${dmgs[0]}" Smills-macOS-arm64.dmg
+          version=$(node -p "require('./package.json').version")
+          if [ -z "$version" ]; then
+            echo "Failed to read version from package.json" >&2
+            exit 1
+          fi
+          tag="v${version}"
+          uploaded=false
+          for attempt in 1 2 3; do
+            if gh release upload "$tag" Smills-macOS-arm64.dmg --clobber; then
+              uploaded=true
+              break
+            fi
+            echo "::warning::gh release upload attempt $attempt failed"
+            if [ "$attempt" -lt 3 ]; then
+              sleep 5
+            fi
+          done
+          if [ "$uploaded" != "true" ]; then
+            echo "gh release upload failed for $tag after 3 attempts" >&2
+            exit 1
+          fi
+
+      - name: Upload unversioned macOS x64 installer copy
+        if: matrix.target == 'x86_64-apple-darwin'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          dmgs=(src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*_x64.dmg)
+          if [ "${#dmgs[@]}" -ne 1 ]; then
+            echo "Expected exactly 1 x64 DMG, found ${#dmgs[@]}" >&2
+            ls -la src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/ || true
+            exit 1
+          fi
+          cp "${dmgs[0]}" Smills-macOS-x64.dmg
+          version=$(node -p "require('./package.json').version")
+          if [ -z "$version" ]; then
+            echo "Failed to read version from package.json" >&2
+            exit 1
+          fi
+          tag="v${version}"
+          uploaded=false
+          for attempt in 1 2 3; do
+            if gh release upload "$tag" Smills-macOS-x64.dmg --clobber; then
+              uploaded=true
+              break
+            fi
+            echo "::warning::gh release upload attempt $attempt failed"
+            if [ "$attempt" -lt 3 ]; then
+              sleep 5
+            fi
+          done
+          if [ "$uploaded" != "true" ]; then
+            echo "gh release upload failed for $tag after 3 attempts" >&2
+            exit 1
+          fi
+
+      - name: Upload unversioned Linux installer copies
+        if: matrix.platform == 'ubuntu-22.04'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          appimages=(src-tauri/target/release/bundle/appimage/*_amd64.AppImage)
+          if [ "${#appimages[@]}" -ne 1 ]; then
+            echo "Expected exactly 1 amd64 AppImage, found ${#appimages[@]}" >&2
+            ls -la src-tauri/target/release/bundle/appimage/ || true
+            exit 1
+          fi
+          debs=(src-tauri/target/release/bundle/deb/*_amd64.deb)
+          if [ "${#debs[@]}" -ne 1 ]; then
+            echo "Expected exactly 1 amd64 deb, found ${#debs[@]}" >&2
+            ls -la src-tauri/target/release/bundle/deb/ || true
+            exit 1
+          fi
+          cp "${appimages[0]}" Smills-Linux.AppImage
+          cp "${debs[0]}" Smills-Linux.deb
+          version=$(node -p "require('./package.json').version")
+          if [ -z "$version" ]; then
+            echo "Failed to read version from package.json" >&2
+            exit 1
+          fi
+          tag="v${version}"
+          uploaded=false
+          for attempt in 1 2 3; do
+            if gh release upload "$tag" Smills-Linux.AppImage Smills-Linux.deb --clobber; then
+              uploaded=true
+              break
+            fi
+            echo "::warning::gh release upload attempt $attempt failed"
+            if [ "$attempt" -lt 3 ]; then
+              sleep 5
+            fi
+          done
+          if [ "$uploaded" != "true" ]; then
+            echo "gh release upload failed for $tag after 3 attempts" >&2
+            exit 1
+          fi
 
       - name: Restore custom installer directory
         if: matrix.platform == 'windows-latest'

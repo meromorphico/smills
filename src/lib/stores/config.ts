@@ -1,6 +1,12 @@
 
-import { writable } from 'svelte/store';
-import type { AppConfig, ViewName, WebSearchPublicConfig } from '../types';
+import { writable, get } from 'svelte/store';
+import type {
+  AppConfig,
+  ModelHubProvider,
+  ModelScopeBaseUrl,
+  ViewName,
+  WebSearchPublicConfig,
+} from '../types';
 
 const CONFIG_KEY = 'smills_config';
 
@@ -9,7 +15,27 @@ export const currentView = writable<ViewName>('chat');
 export const appConfig = writable<AppConfig>({
   crt_enabled: false,
   auto_generate_titles: true,
+  model_hub_provider: 'huggingface',
+  modelscope_base_url: 'https://www.modelscope.ai',
 });
+
+export function setModelHubProvider(provider: ModelHubProvider): void {
+  const next: AppConfig = {
+    ...get(appConfig),
+    model_hub_provider: provider,
+  };
+  appConfig.set(next);
+  persistConfig(next);
+}
+
+export function setModelScopeBaseUrl(url: ModelScopeBaseUrl): void {
+  const next: AppConfig = {
+    ...get(appConfig),
+    modelscope_base_url: url,
+  };
+  appConfig.set(next);
+  persistConfig(next);
+}
 
 export const webSearchConfig = writable<WebSearchPublicConfig>({
   enabled: true,
@@ -97,6 +123,24 @@ export function selectCloudModel(modelId: string | null) {
       localStorage.removeItem('smills_cloud_model');
     }
   } catch {}
+}
+
+export function reloadCloudModelFromStorage(): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const next = localStorage.getItem('smills_cloud_model');
+    if (get(cloudModel) !== next) {
+      cloudModel.set(next);
+    }
+  } catch {}
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', e => {
+    if (e.key === 'smills_cloud_model') {
+      reloadCloudModelFromStorage();
+    }
+  });
 }
 
 

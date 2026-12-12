@@ -9,6 +9,7 @@ mod win_dwm;
 
 use commands::browser::BrowserWebviewState;
 use commands::code_tools::AuthorizedWorkspaces;
+use commands::deep_link::DeepLinkState;
 use commands::engine::EngineState;
 use commands::gemini::GeminiState;
 use commands::groq::GroqState;
@@ -116,7 +117,13 @@ fn set_window_backdrop(app: tauri::AppHandle, active: bool, blur: bool) -> Resul
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        commands::deep_link::focus_main_window(app);
+    }));
+    let app = builder
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -180,9 +187,13 @@ pub fn run() {
         .manage(AuthorizedAttachmentPaths::default())
         .manage(AuthorizedWorkspaces::default())
         .manage(BrowserWebviewState::default())
+        .manage(DeepLinkState::default())
         .setup(|app| {
             #[cfg(unix)]
             augment_unix_path();
+
+            #[cfg(desktop)]
+            commands::deep_link::setup_deep_links(app.handle());
 
             tauri::async_runtime::spawn(async {
                 let _ = crate::harness::capabilities::ensure_models_dev_catalog().await;
@@ -239,6 +250,12 @@ pub fn run() {
             if let tauri::WindowEvent::Destroyed = event {
                 if window.label() == "main" {
                     let app_handle = window.app_handle();
+                    if let Some(sw) = app_handle.get_webview_window("spotlight") {
+                        let _ = sw.destroy();
+                    }
+                    if let Some(rw) = app_handle.get_webview_window("ripple") {
+                        let _ = rw.destroy();
+                    }
                     commands::browser::close_all_browser_webviews_sync(app_handle);
                     let state = app_handle.state::<EngineState>();
                     commands::engine::shutdown_engines_sync(app_handle, &state);
@@ -248,6 +265,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             show_main_window,
             set_window_backdrop,
+            commands::deep_link::take_pending_deep_links,
             commands::hardware::get_hardware_info,
             commands::logs::get_logs,
             commands::logs::clear_logs,

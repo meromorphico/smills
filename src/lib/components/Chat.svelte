@@ -7,7 +7,7 @@
   import { findUserProject } from '../stores/projects';
   import { appConfig, currentView, cloudModel, webSearchConfig, loadWebSearchConfig, shellAnimating } from '../stores/config';
   import { engine, loadedCtx, deferCtxRingIntro } from '../stores/engine';
-  import { deferPlaceholderIntro } from '../stores/config';
+  import { deferPlaceholderIntro, splashComplete, entranceAnimationsFinished } from '../stores/config';
   import {
     showNotchNotice,
     showNotchFromError,
@@ -127,6 +127,7 @@
   let currentPhraseChars = $state<{ ch: string; key: number }[]>([]);
   let phraseKeyCounter = 0;
   let heroPhraseTimer: ReturnType<typeof setInterval> | null = null;
+  let phraseExitTimer: ReturnType<typeof setTimeout> | null = null;
   let phraseExiting = $state(false);
 
   function shufflePhrases(arr: string[]): string[] {
@@ -140,7 +141,9 @@
 
   function advanceHeroPhrase() {
     phraseExiting = true;
-    setTimeout(() => {
+    if (phraseExitTimer) clearTimeout(phraseExitTimer);
+    phraseExitTimer = setTimeout(() => {
+      phraseExitTimer = null;
       if (phraseQueue.length === 0) {
         phraseQueue = shufflePhrases(HERO_PHRASES);
       }
@@ -155,6 +158,10 @@
   }
 
   function initHeroPhrases() {
+    if (phraseExitTimer) {
+      clearTimeout(phraseExitTimer);
+      phraseExitTimer = null;
+    }
     phraseQueue = shufflePhrases(HERO_PHRASES);
     const first = phraseQueue.shift() || HERO_PHRASES[0];
     currentPhrase = first;
@@ -163,8 +170,6 @@
       key: ++phraseKeyCounter,
     }));
     phraseExiting = false;
-    if (heroPhraseTimer) clearInterval(heroPhraseTimer);
-    heroPhraseTimer = setInterval(advanceHeroPhrase, 5000);
   }
 
   let inputText = $state('');
@@ -400,10 +405,22 @@
         clearInterval(heroPhraseTimer);
         heroPhraseTimer = null;
       }
+      if (phraseExitTimer) {
+        clearTimeout(phraseExitTimer);
+        phraseExitTimer = null;
+      }
+      phraseExiting = false;
       return;
     }
     if (!currentPhrase) initHeroPhrases();
-    else if (!heroPhraseTimer) heroPhraseTimer = setInterval(advanceHeroPhrase, 5000);
+    if (!$splashComplete || !$entranceAnimationsFinished) {
+      if (heroPhraseTimer) {
+        clearInterval(heroPhraseTimer);
+        heroPhraseTimer = null;
+      }
+      return;
+    }
+    if (!heroPhraseTimer) heroPhraseTimer = setInterval(advanceHeroPhrase, 5000);
     return () => {
       if (heroPhraseTimer) {
         clearInterval(heroPhraseTimer);
@@ -480,6 +497,7 @@
     cancelSmoothScroll();
     if (arrowReturnTimer) clearTimeout(arrowReturnTimer);
     if (leavingPhraseTimer) clearTimeout(leavingPhraseTimer);
+    if (phraseExitTimer) clearTimeout(phraseExitTimer);
     if (scrollBtnTimer0) clearTimeout(scrollBtnTimer0);
     if (scrollBtnTimer1) clearTimeout(scrollBtnTimer1);
     if (ticker) clearInterval(ticker);
@@ -4383,9 +4401,26 @@
   .think-label.wave {
     background: linear-gradient(
       100deg,
+      rgba(255, 255, 255, 0.72) 0%,
+      rgba(255, 255, 255, 0.72) 36%,
+      #ffffff 50%,
+      rgba(255, 255, 255, 0.72) 64%,
+      rgba(255, 255, 255, 0.72) 100%
+    );
+    background-size: 300% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7));
+    animation: think-wave 3.2s linear infinite;
+  }
+
+  :global(.light-theme) .think-label.wave {
+    background: linear-gradient(
+      100deg,
       #6e6e6e 0%,
       #6e6e6e 36%,
-      #ffffff 50%,
+      #111111 50%,
       #6e6e6e 64%,
       #6e6e6e 100%
     );
@@ -4393,7 +4428,7 @@
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
-    animation: think-wave 3.2s linear infinite;
+    filter: none;
   }
 
   @keyframes think-wave {

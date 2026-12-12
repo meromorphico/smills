@@ -1,6 +1,6 @@
 
 import { writable, derived } from 'svelte/store';
-import type { DownloadItem } from '../types';
+import type { DownloadItem, ModelHubProvider } from '../types';
 import { refreshLibrary } from './engine';
 
 export const downloads = writable<DownloadItem[]>([]);
@@ -81,7 +81,15 @@ export function upsertClientDownload(item: {
   }
 
   if (item.status === 'cancelled') {
-    removeClientDownload(item.id);
+    const prevTimer = clientDoneTimers.get(item.id);
+    if (prevTimer) {
+      clearTimeout(prevTimer);
+      clientDoneTimers.delete(item.id);
+    }
+    clientCancelHandlers.delete(item.id);
+    downloads.update(list =>
+      list.map(x => (x.id === item.id ? { ...x, status: 'cancelled', speedBps: 0 } : x)),
+    );
     return;
   }
 
@@ -138,7 +146,8 @@ function applyEvent(p: DownloadItem) {
     const item: DownloadItem = { ...p, speedBps };
 
     if (p.status === 'cancelled') {
-      return list.filter(x => x.id !== p.id);
+      if (!prev) return list;
+      return list.map(x => (x.id === p.id ? { ...item, status: 'cancelled', speedBps: 0 } : x));
     }
     if (!prev) return [...list, item];
 
@@ -159,6 +168,14 @@ export async function startDownload(
   fileName: string,
   parts: string[],
   total: number,
+  options?: {
+    source?: ModelHubProvider;
+    baseUrl?: string;
+    revision?: string | null;
+    partHashes?: Record<string, string>;
+    partSizes?: Record<string, number>;
+    avatarUrl?: string | null;
+  },
 ): Promise<number | null> {
   try {
     const { invoke } = await import('@tauri-apps/api/core');
@@ -167,6 +184,12 @@ export async function startDownload(
       fileName,
       parts,
       total,
+      source: options?.source,
+      baseUrl: options?.baseUrl,
+      revision: options?.revision ?? undefined,
+      partHashes: options?.partHashes,
+      partSizes: options?.partSizes,
+      avatarUrl: options?.avatarUrl ?? undefined,
     });
   } catch (e) {
     console.warn('hf_download_start failed:', e);
@@ -201,8 +224,24 @@ export async function resumeDownload(id: number): Promise<void> {
 export async function cancelDownload(id: number): Promise<void> {
   if (id < 0) {
     const cb = clientCancelHandlers.get(id);
-    removeClientDownload(id);
+    clientCancelHandlers.delete(id);
+    const prevTimer = clientDoneTimers.get(id);
+    if (prevTimer) {
+      clearTimeout(prevTimer);
+      clientDoneTimers.delete(id);
+    }
+    let snapshot: DownloadItem | undefined;
+    downloads.update(list => {
+      snapshot = list.find(x => x.id === id);
+      return list;
+    });
     cb?.();
+    downloads.update(list => {
+      if (list.some(x => x.id === id)) {
+        return list.map(x => (x.id === id ? { ...x, status: 'cancelled', speedBps: 0 } : x));
+      }
+      return snapshot ? [...list, { ...snapshot, status: 'cancelled', speedBps: 0 }] : list;
+    });
     return;
   }
   let isRuntime = false;
@@ -216,9 +255,11 @@ export async function cancelDownload(id: number): Promise<void> {
           runtimeIds.push(item.id);
         }
       }
-      return list.filter(x => x.model_id !== 'llama.cpp / Runtime');
+      return list.map(x =>
+        x.model_id === 'llama.cpp / Runtime' ? { ...x, status: 'cancelled', speedBps: 0 } : x,
+      );
     }
-    return list.filter(x => x.id !== id);
+    return list.map(x => (x.id === id ? { ...x, status: 'cancelled', speedBps: 0 } : x));
   });
   if (isRuntime) {
     for (const rid of runtimeIds) deadIds.add(rid);
@@ -238,6 +279,20 @@ export async function cancelDownload(id: number): Promise<void> {
     }
   } catch {
   }
+}
+
+export function dismissDownload(id: number): void {
+  if (id < 0) {
+    removeClientDownload(id);
+    return;
+  }
+  downloads.update(list => {
+    const found = list.find(x => x.id === id);
+    if (found?.model_id === 'llama.cpp / Runtime') {
+      return list.filter(x => x.model_id !== 'llama.cpp / Runtime');
+    }
+    return list.filter(x => x.id !== id);
+  });
 }
 
 export function fmtBytes(n: number): string {

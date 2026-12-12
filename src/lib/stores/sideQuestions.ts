@@ -254,7 +254,7 @@ export async function sendSideQuestionMessage(
     };
   });
 
-  const payload: { role: string; content: string; attachments?: unknown[] }[] = [];
+  const payload: { role: string; content: string; attachments?: unknown[]; created_at?: number }[] = [];
   const sysParts = [
     'You are answering a focused side question from the user in Smills Code.',
     'Be concise, accurate, and directly address the quoted excerpt and user question.',
@@ -272,10 +272,15 @@ export async function sendSideQuestionMessage(
       content = `<quoted_excerpt>\n${m.quotedText}\n</quoted_excerpt>\n\n${content || 'Explain this excerpt.'}`;
     }
     const mappedAtts = mapAttachmentsForApi(m.attachments);
+    const createdAt =
+      m.role === 'user' && typeof m.timestamp === 'number' && Number.isFinite(m.timestamp) && m.timestamp > 0
+        ? Math.trunc(m.timestamp)
+        : undefined;
     payload.push({
       role: m.role,
       content,
       ...(mappedAtts ? { attachments: mappedAtts } : {}),
+      ...(createdAt !== undefined ? { created_at: createdAt } : {}),
     });
   });
 

@@ -137,12 +137,18 @@
     display: flex;
     align-items: center;
     flex-shrink: 0;
-    color: var(--text-faint, #737373);
+    color: rgba(255, 255, 255, 0.85);
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
     transition: color 0.15s ease;
   }
 
   .fetch-head.active .fetch-icon {
-    color: var(--text-dim, #a3a3a3);
+    color: #ffffff;
+  }
+
+  :global(.light-theme) .fetch-icon {
+    color: rgba(0, 0, 0, 0.75);
+    filter: none;
   }
 
   .globe-svg-anim {
@@ -183,16 +189,45 @@
     font-weight: 500;
     letter-spacing: -0.1px;
     line-height: 1;
-    color: var(--text-faint, #737373);
+    color: rgba(255, 255, 255, 0.78);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+    transition: color 0.15s ease;
     flex-shrink: 0;
+  }
+
+  .fetch-head:hover .fetch-label.done {
+    color: #ffffff;
+  }
+
+  :global(.light-theme) .fetch-label {
+    color: rgba(0, 0, 0, 0.68);
+    text-shadow: none;
   }
 
   .fetch-label.wave {
     background: linear-gradient(
       100deg,
+      rgba(255, 255, 255, 0.72) 0%,
+      rgba(255, 255, 255, 0.72) 36%,
+      #ffffff 50%,
+      rgba(255, 255, 255, 0.72) 64%,
+      rgba(255, 255, 255, 0.72) 100%
+    );
+    background-size: 300% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    text-shadow: none;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7));
+    animation: fetch-wave 3.2s linear infinite;
+  }
+
+  :global(.light-theme) .fetch-label.wave {
+    background: linear-gradient(
+      100deg,
       #6e6e6e 0%,
       #6e6e6e 36%,
-      #ffffff 50%,
+      #111111 50%,
       #6e6e6e 64%,
       #6e6e6e 100%
     );
@@ -200,7 +235,7 @@
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
-    animation: fetch-wave 3.2s linear infinite;
+    filter: none;
   }
 
   @keyframes fetch-wave {
@@ -219,7 +254,8 @@
   .fetch-url {
     font-family: var(--font-mono, monospace);
     font-size: 12.5px;
-    color: #7a7a7a;
+    color: #ffffff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -228,7 +264,12 @@
   }
 
   .fetch-head:hover .fetch-url {
-    color: var(--text-dim, #b3b3b3);
+    color: #ffffff;
     text-decoration: underline;
+  }
+
+  :global(.light-theme) .fetch-url {
+    color: rgba(0, 0, 0, 0.85);
+    text-shadow: none;
   }
 </style>

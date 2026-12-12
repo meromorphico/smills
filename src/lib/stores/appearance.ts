@@ -1,4 +1,4 @@
-import { writable } from 'svelte/store';
+import { writable, get } from 'svelte/store';
 import { IS_LINUX } from '../utils/platform';
 
 export type EffectBgType = 'grid' | 'horizon' | 'rays' | 'mesh' | 'topo' | 'silk' | 'dust';
@@ -69,23 +69,8 @@ function sanitizeHex(val: unknown, fallback: string): string {
   return typeof val === 'string' && /^#[0-9A-Fa-f]{6}$/.test(val) ? val.toUpperCase() : fallback;
 }
 
-function loadStoredAppearance(): AppearanceConfig {
-  if (typeof localStorage === 'undefined') return DEFAULT_APPEARANCE;
+function parseStoredAppearance(raw: string): AppearanceConfig | null {
   try {
-    const RESET_KEY = 'smills_fresh_start_v1';
-    if (!localStorage.getItem(RESET_KEY)) {
-      localStorage.setItem(RESET_KEY, '1');
-      try {
-        localStorage.removeItem('smills_splash_done');
-        localStorage.removeItem('smills_welcome_tour_done');
-        localStorage.removeItem('smills_appearance');
-        localStorage.removeItem('smills_chats');
-        localStorage.removeItem('smills_dep_onboarding_done');
-      } catch {}
-      return DEFAULT_APPEARANCE;
-    }
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_APPEARANCE;
     const parsed = JSON.parse(raw);
     if (parsed.bgColor === '#161616' || parsed.bgColor === '#2b2727' || parsed.bgColor === '#181818') {
       parsed.bgColor = '#080808';
@@ -142,6 +127,29 @@ function loadStoredAppearance(): AppearanceConfig {
       parsed.transparentBlur = DEFAULT_APPEARANCE.transparentBlur;
     }
     return { ...DEFAULT_APPEARANCE, ...parsed };
+  } catch {
+    return null;
+  }
+}
+
+function loadStoredAppearance(): AppearanceConfig {
+  if (typeof localStorage === 'undefined') return DEFAULT_APPEARANCE;
+  try {
+    const RESET_KEY = 'smills_fresh_start_v1';
+    if (!localStorage.getItem(RESET_KEY)) {
+      localStorage.setItem(RESET_KEY, '1');
+      try {
+        localStorage.removeItem('smills_splash_done');
+        localStorage.removeItem('smills_welcome_tour_done');
+        localStorage.removeItem('smills_appearance');
+        localStorage.removeItem('smills_chats');
+        localStorage.removeItem('smills_dep_onboarding_done');
+      } catch {}
+      return DEFAULT_APPEARANCE;
+    }
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_APPEARANCE;
+    return parseStoredAppearance(raw) ?? DEFAULT_APPEARANCE;
   } catch {
     return DEFAULT_APPEARANCE;
   }
@@ -609,9 +617,40 @@ export function applyThemeProgress(
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let lastThemeKey = '';
+let suppressNextPersist = false;
+let initialSubFired = false;
+
+export function reloadAppearanceFromStorage(): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const next = parseStoredAppearance(raw);
+    if (!next) return;
+    const cur = get(appearance);
+    if (JSON.stringify(cur) === JSON.stringify(next)) return;
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    suppressNextPersist = true;
+    appearance.set(next);
+    suppressNextPersist = false;
+  } catch {}
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', e => {
+    if (e.key === STORAGE_KEY) {
+      reloadAppearanceFromStorage();
+    }
+  });
+}
 
 appearance.subscribe(cfg => {
-  if (typeof localStorage !== 'undefined') {
+  if (!initialSubFired) {
+    initialSubFired = true;
+  } else if (!suppressNextPersist && typeof localStorage !== 'undefined') {
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       try {

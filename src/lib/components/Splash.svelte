@@ -12,6 +12,7 @@
     currentView,
     cinematicPlayed,
   } from '../stores/config';
+  import { hasBootDeepLink } from '../stores/deepLink';
   import { initialized } from '../stores/engine';
 
   const firstRun = (() => {
@@ -173,7 +174,9 @@
     if (isFirstRunPortal) {
       markSplashDone();
     }
-    currentView.set('chat');
+    if (!hasBootDeepLink()) {
+      currentView.set('chat');
+    }
     cinematicPlayed.set(isFirstRunPortal);
     splashWallpaperReady.set(true);
     splashUiReady.set(true);

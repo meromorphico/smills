@@ -35,6 +35,8 @@ pub struct ChatMessage {
     pub content: serde_json::Value,
     #[serde(default)]
     pub attachments: Vec<AttachmentRef>,
+    #[serde(default, skip_serializing, alias = "createdAt", alias = "timestamp")]
+    pub created_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1177,9 +1179,14 @@ pub fn send_user_message_to_subagent(
         guard.status = crate::harness::subagents::SubagentStatus::Running;
         guard.cancel = Arc::new(AtomicBool::new(false));
         guard.updated_at = crate::harness::subagents::now_ms();
+        let msg_ts = crate::harness::subagents::now_ms();
+        let llm_msg_text = match format_local_timestamp_tag(msg_ts as i64) {
+            Some(tag) => format!("{clean_msg}\n\n{tag}"),
+            None => clean_msg.clone(),
+        };
         guard.llm_messages.push(serde_json::json!({
             "role": "user",
-            "content": clean_msg.clone()
+            "content": llm_msg_text
         }));
         guard
             .unread_user_notes
@@ -2015,6 +2022,107 @@ fn load_attachment_text(app: &AppHandle, att: &AttachmentRef) -> Result<String, 
     Ok(String::new())
 }
 
+fn format_local_timestamp_with_tz<Tz: chrono::TimeZone>(
+    ts_ms: i64,
+    tz: &Tz,
+) -> Option<String> {
+    use chrono::{Datelike, Offset, Timelike};
+    if ts_ms <= 0 {
+        return None;
+    }
+    let dt_utc = chrono::DateTime::from_timestamp_millis(ts_ms)?;
+    let dt = dt_utc.with_timezone(tz);
+    let wday = match dt.weekday() {
+        chrono::Weekday::Mon => "Mon",
+        chrono::Weekday::Tue => "Tue",
+        chrono::Weekday::Wed => "Wed",
+        chrono::Weekday::Thu => "Thu",
+        chrono::Weekday::Fri => "Fri",
+        chrono::Weekday::Sat => "Sat",
+        chrono::Weekday::Sun => "Sun",
+    };
+    let mon = match dt.month() {
+        1 => "Jan",
+        2 => "Feb",
+        3 => "Mar",
+        4 => "Apr",
+        5 => "May",
+        6 => "Jun",
+        7 => "Jul",
+        8 => "Aug",
+        9 => "Sep",
+        10 => "Oct",
+        11 => "Nov",
+        _ => "Dec",
+    };
+    let offset_secs = dt.offset().fix().local_minus_utc();
+    let sign = if offset_secs >= 0 { '+' } else { '-' };
+    let abs_secs = offset_secs.abs();
+    let off_h = abs_secs / 3600;
+    let off_m = (abs_secs % 3600) / 60;
+    let offset_str = if off_m == 0 {
+        format!("UTC{sign}{off_h}")
+    } else {
+        format!("UTC{sign}{off_h}:{off_m:02}")
+    };
+    Some(format!(
+        "[Local time: {wday}, {mon} {}, {}, {:02}:{:02} {offset_str}]",
+        dt.day(),
+        dt.year(),
+        dt.hour(),
+        dt.minute(),
+    ))
+}
+
+fn format_local_timestamp_tag(ts_ms: i64) -> Option<String> {
+    format_local_timestamp_with_tz(ts_ms, &chrono::Local)
+}
+
+fn append_timestamp_to_content(content: &mut serde_json::Value, tag: &str) {
+    match content {
+        serde_json::Value::String(s) => {
+            if s.contains("[Local time:") {
+                return;
+            }
+            if s.trim().is_empty() {
+                *s = tag.to_string();
+            } else {
+                *s = format!("{s}\n\n{tag}");
+            }
+        }
+        serde_json::Value::Array(arr) => {
+            let already = arr.iter().any(|item| {
+                item.get("text")
+                    .and_then(|t| t.as_str())
+                    .map(|s| s.contains("[Local time:"))
+                    .unwrap_or(false)
+            });
+            if already {
+                return;
+            }
+            if let Some(text_item) = arr.iter_mut().find(|item| {
+                let kind = item.get("type").and_then(|t| t.as_str()).unwrap_or("");
+                kind == "text" || (kind.is_empty() && item.get("text").is_some())
+            }) {
+                let existing = text_item
+                    .get("text")
+                    .and_then(|t| t.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let updated = if existing.trim().is_empty() {
+                    tag.to_string()
+                } else {
+                    format!("{existing}\n\n{tag}")
+                };
+                text_item["text"] = serde_json::Value::String(updated);
+            } else {
+                arr.push(serde_json::json!({ "type": "text", "text": tag }));
+            }
+        }
+        _ => {}
+    }
+}
+
 fn hydrate_messages_with_attachments(
     ctx: &StreamCtx,
     target: &EngineTargetOwned,
@@ -2069,7 +2177,15 @@ fn hydrate_messages_with_attachments(
             other => other.clone(),
         };
         if m.attachments.is_empty() {
-            out.push(serde_json::json!({ "role": m.role, "content": base_val }));
+            let mut msg_val = serde_json::json!({ "role": m.role, "content": base_val });
+            if m.role == "user" {
+                if let Some(ts_ms) = m.created_at {
+                    if let Some(tag) = format_local_timestamp_tag(ts_ms) {
+                        append_timestamp_to_content(&mut msg_val["content"], &tag);
+                    }
+                }
+            }
+            out.push(msg_val);
             continue;
         }
 
@@ -2229,7 +2345,15 @@ fn hydrate_messages_with_attachments(
         if parts.is_empty() {
             parts.push(serde_json::json!({ "type": "text", "text": "" }));
         }
-        out.push(serde_json::json!({ "role": m.role, "content": parts }));
+        let mut msg_val = serde_json::json!({ "role": m.role, "content": parts });
+        if m.role == "user" {
+            if let Some(ts_ms) = m.created_at {
+                if let Some(tag) = format_local_timestamp_tag(ts_ms) {
+                    append_timestamp_to_content(&mut msg_val["content"], &tag);
+                }
+            }
+        }
+        out.push(msg_val);
     }
 
     Ok(out)
@@ -4532,7 +4656,11 @@ fn execute_tool(
             let (sub_id, summary, cancel_flag, mut child_msgs) = {
                 let mut g = sess_arc.lock().unwrap_or_else(|e| e.into_inner());
                 let snapshot = super::code_tools::build_local_context_snapshot_for_mode(project_root, true);
-                let user_turn = format!("{}\n\n{}", task, snapshot);
+                let msg_ts = crate::harness::subagents::now_ms();
+                let user_turn = match format_local_timestamp_tag(msg_ts as i64) {
+                    Some(tag) => format!("{}\n\n{}\n\n{}", task, tag, snapshot),
+                    None => format!("{}\n\n{}", task, snapshot),
+                };
                 g.llm_messages.push(serde_json::json!({
                     "role": "user",
                     "content": user_turn
@@ -4737,9 +4865,14 @@ fn execute_tool(
                 g.status = crate::harness::subagents::SubagentStatus::Running;
                 g.cancel = Arc::new(AtomicBool::new(false));
                 g.updated_at = crate::harness::subagents::now_ms();
+                let msg_ts = crate::harness::subagents::now_ms();
+                let llm_msg_text = match format_local_timestamp_tag(msg_ts as i64) {
+                    Some(tag) => format!("{message}\n\n{tag}"),
+                    None => message.clone(),
+                };
                 g.llm_messages.push(serde_json::json!({
                     "role": "user",
-                    "content": message.clone()
+                    "content": llm_msg_text
                 }));
                 let notes = std::mem::take(&mut g.unread_user_notes);
                 (
@@ -5124,7 +5257,11 @@ fn execute_tool(
                     let (sub_id, summary, cancel_flag, mut child_msgs) = {
                         let mut g = sess_arc.lock().unwrap_or_else(|e| e.into_inner());
                         let snapshot = super::code_tools::build_local_context_snapshot_for_mode(project_root, true);
-                        let user_turn = format!("{}\n\n{}", brief, snapshot);
+                        let msg_ts = crate::harness::subagents::now_ms();
+                        let user_turn = match format_local_timestamp_tag(msg_ts as i64) {
+                            Some(tag) => format!("{}\n\n{}\n\n{}", brief, tag, snapshot),
+                            None => format!("{}\n\n{}", brief, snapshot),
+                        };
                         g.llm_messages.push(serde_json::json!({
                             "role": "user",
                             "content": user_turn
@@ -5219,10 +5356,15 @@ fn execute_tool(
                                         .iter()
                                         .map(|m| format!("#{} @{}: {}", m.seq, m.from, m.text))
                                         .collect();
+                                    let msg_ts = crate::harness::subagents::now_ms();
                                     let wake_text = format!("You were just woken by new board messages:\n{}", formatted.join("\n"));
+                                    let llm_wake = match format_local_timestamp_tag(msg_ts as i64) {
+                                        Some(tag) => format!("{wake_text}\n\n{tag}"),
+                                        None => wake_text,
+                                    };
                                     child_msgs.push(serde_json::json!({
                                         "role": "user",
-                                        "content": wake_text
+                                        "content": llm_wake
                                     }));
                                 }
                                 _ => return,
@@ -5305,10 +5447,15 @@ fn execute_tool(
                                         .iter()
                                         .map(|m| format!("#{} @{}: {}", m.seq, m.from, m.text))
                                         .collect();
+                                    let msg_ts = crate::harness::subagents::now_ms();
                                     let wake_text = format!("New board messages:\n{}", formatted.join("\n"));
+                                    let llm_wake = match format_local_timestamp_tag(msg_ts as i64) {
+                                        Some(tag) => format!("{wake_text}\n\n{tag}"),
+                                        None => wake_text.clone(),
+                                    };
                                     child_msgs.push(serde_json::json!({
                                         "role": "user",
-                                        "content": wake_text
+                                        "content": llm_wake
                                     }));
                                     if let Some(sess) = crate::harness::subagents::global_subagent_manager().get(&worker_sub_id) {
                                         let mut g = sess.lock().unwrap_or_else(|e| e.into_inner());
@@ -8203,5 +8350,81 @@ mod tests {
         let (p2, c2) = finalize_prompt_and_cache(&acc2);
         assert_eq!(p2, 700);
         assert_eq!(c2, 700);
+    }
+
+    #[test]
+    fn timestamp_format_uses_offset_and_minutes() {
+        // 2026-12-12T19:10:00Z -> 2026-12-12T22:10:00+03:00
+        let ts_ms = 1797102600_000i64;
+        let utc3 = chrono::FixedOffset::east_opt(3 * 3600).unwrap();
+        assert_eq!(
+            format_local_timestamp_with_tz(ts_ms, &utc3).as_deref(),
+            Some("[Local time: Sat, Dec 12, 2026, 22:10 UTC+3]")
+        );
+        let ist = chrono::FixedOffset::east_opt(5 * 3600 + 30 * 60).unwrap();
+        assert_eq!(
+            format_local_timestamp_with_tz(ts_ms, &ist).as_deref(),
+            Some("[Local time: Sun, Dec 13, 2026, 00:40 UTC+5:30]")
+        );
+        assert_eq!(format_local_timestamp_with_tz(0, &utc3), None);
+        assert_eq!(format_local_timestamp_with_tz(-100, &utc3), None);
+    }
+
+    #[test]
+    fn timestamp_injection_handles_multimodal_and_idempotency() {
+        let tag = "[Local time: Sat, Dec 12, 2026, 22:10 UTC+3]";
+
+        let mut text_val = serde_json::json!("Hello there");
+        append_timestamp_to_content(&mut text_val, tag);
+        assert_eq!(
+            text_val.as_str(),
+            Some("Hello there\n\n[Local time: Sat, Dec 12, 2026, 22:10 UTC+3]")
+        );
+        append_timestamp_to_content(&mut text_val, tag);
+        assert_eq!(
+            text_val.as_str(),
+            Some("Hello there\n\n[Local time: Sat, Dec 12, 2026, 22:10 UTC+3]")
+        );
+
+        let mut mm_val = serde_json::json!([
+            { "type": "text", "text": "What is in this screenshot?" },
+            { "type": "image_url", "image_url": { "url": "data:image/png;base64,AAA" } }
+        ]);
+        append_timestamp_to_content(&mut mm_val, tag);
+        assert_eq!(
+            mm_val[0]["text"].as_str(),
+            Some("What is in this screenshot?\n\n[Local time: Sat, Dec 12, 2026, 22:10 UTC+3]")
+        );
+        assert_eq!(mm_val[1]["type"].as_str(), Some("image_url"));
+        assert_eq!(
+            mm_val[1]["image_url"]["url"].as_str(),
+            Some("data:image/png;base64,AAA")
+        );
+
+        let mut img_only = serde_json::json!([
+            { "type": "image_url", "image_url": { "url": "data:image/png;base64,BBB" } }
+        ]);
+        append_timestamp_to_content(&mut img_only, tag);
+        assert_eq!(img_only.as_array().map(|a| a.len()), Some(2));
+        assert_eq!(img_only[0]["type"].as_str(), Some("image_url"));
+        assert_eq!(img_only[1]["type"].as_str(), Some("text"));
+        assert_eq!(img_only[1]["text"].as_str(), Some(tag));
+    }
+
+    #[test]
+    fn chat_message_skips_serializing_created_at_and_preserves_prefix() {
+        let msg: ChatMessage = serde_json::from_value(serde_json::json!({
+            "role": "user",
+            "content": "Hi",
+            "created_at": 1797102600000i64
+        }))
+        .unwrap();
+        assert_eq!(msg.created_at, Some(1797102600000i64));
+        let ser = serde_json::to_value(&msg).unwrap();
+        assert!(ser.get("created_at").is_none());
+
+        let t1 = format_local_timestamp_tag(1797102600_000i64).unwrap();
+        let t1_again = format_local_timestamp_tag(1797102600_000i64).unwrap();
+        assert_eq!(t1, t1_again);
     }
 }

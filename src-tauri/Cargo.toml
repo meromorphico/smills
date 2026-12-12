@@ -1,6 +1,6 @@
 [package]
 name = "smills"
-version = "0.1.1-beta"
+version = "0.1.2-beta"
 description = "Smills — Your ultimate offline AI workspace. Run local models instantly, privately, and natively. By Meromorphic AI."
 authors = ["Meromorphic AI <team@meromorphic.ai>"]
 edition = "2021"
@@ -24,6 +24,7 @@ tauri-plugin-dialog = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+tauri-plugin-deep-link = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "process", "fs"] }
@@ -42,6 +43,7 @@ globset = "0.4"
 getrandom = "0.3"
 flate2 = "1"
 tar = "0.4"
+chrono = "0.4"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [
@@ -57,6 +59,9 @@ windows-sys = { version = "0.59", features = [
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 
 [profile.release]
 opt-level = "s"

@@ -46,6 +46,7 @@ const stoppedTimers = new Map<string, ReturnType<typeof setInterval>>();
 let uiCallbacks: ChatUiCallbacks = {};
 let listenersInitPromise: Promise<void> | null = null;
 let fallbackActiveMsgId: string | null = null;
+let activeStreamSource: 'chat' | 'spotlight' = 'chat';
 
 export function registerChatUiCallbacks(cbs: ChatUiCallbacks) {
   uiCallbacks = cbs;
@@ -482,7 +483,8 @@ chatStore.flushSave();
   session.rejectDone?.(err);
 }
 
-export function initChatStreamListeners(): Promise<void> {
+export function initChatStreamListeners(selfSource: 'chat' | 'spotlight' = 'chat'): Promise<void> {
+  activeStreamSource = selfSource;
   if (listenersInitPromise) return listenersInitPromise;
   listenersInitPromise = (async () => {
     const { listen } = await import('@tauri-apps/api/event');
@@ -502,7 +504,7 @@ export function initChatStreamListeners(): Promise<void> {
       assistantStartTs: number;
       title?: string;
     }>('smills-stream-start', event => {
-      if (event.payload.source === 'chat') return;
+      if (event.payload.source === activeStreamSource) return;
       const { conversationId, userMsg, assistantMsg, assistantMsgId, assistantStartTs, title } =
         event.payload;
       if (sessions.size > 0) return;
@@ -554,8 +556,8 @@ export function mapAttachmentsForApi(atts?: ChatAttachment[]) {
 
 export function buildCleanChatHistory(
   messages: ChatMessage[],
-): { role: string; content: unknown; attachments?: unknown[] }[] {
-  const out: { role: string; content: unknown; attachments?: unknown[] }[] = [];
+): { role: string; content: unknown; attachments?: unknown[]; created_at?: number }[] {
+  const out: { role: string; content: unknown; attachments?: unknown[]; created_at?: number }[] = [];
   for (const m of messages) {
     if (!m || m.isStreaming || m.role === 'system') continue;
     const text = (m.content || '').trim();
@@ -566,6 +568,10 @@ export function buildCleanChatHistory(
     const hasAtts = Boolean(m.attachments && m.attachments.length > 0);
     if (!text && !hasTools && !hasAtts) continue;
     if (m.role === 'assistant' && !text) continue;
+    const createdAt =
+      m.role === 'user' && typeof m.timestamp === 'number' && Number.isFinite(m.timestamp) && m.timestamp > 0
+        ? Math.trunc(m.timestamp)
+        : undefined;
     if (
       m.role === 'user' &&
       out.length > 0 &&
@@ -576,6 +582,9 @@ export function buildCleanChatHistory(
       !hasAtts
     ) {
       out[out.length - 1].content = `${out[out.length - 1].content}\n\n${m.content}`;
+      if (createdAt !== undefined) {
+        out[out.length - 1].created_at = createdAt;
+      }
       continue;
     }
     const mappedAtts = mapAttachmentsForApi(m.attachments);
@@ -583,6 +592,7 @@ export function buildCleanChatHistory(
       role: m.role,
       content: m.content,
       ...(mappedAtts ? { attachments: mappedAtts } : {}),
+      ...(createdAt !== undefined ? { created_at: createdAt } : {}),
     });
   }
   return out;
@@ -592,7 +602,7 @@ export async function startChatGeneration(params: {
   convId: string;
   assistantMsgId: string;
   assistantStartTs: number;
-  payload: { role: string; content: unknown; attachments?: unknown[] }[];
+  payload: { role: string; content: unknown; attachments?: unknown[]; created_at?: number }[];
   cloud: string;
   enabledTools?: string[];
   sampling?: Record<string, number | null>;
@@ -739,7 +749,7 @@ chatStore.flushSave();
 export async function regenerateChatMessage(params: {
   convId: string;
   assistantId: string;
-  history: { role: string; content: unknown; attachments?: unknown[] }[];
+  history: { role: string; content: unknown; attachments?: unknown[]; created_at?: number }[];
   cloud: string;
   enabledTools?: string[];
   sampling?: Record<string, number | null>;

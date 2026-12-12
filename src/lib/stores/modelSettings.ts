@@ -206,8 +206,38 @@ function loadSettings(): ModelSettingsState {
 export const modelSettings = writable<ModelSettingsState>(loadSettings());
 
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
-modelSettings.subscribe(val => {
+let suppressNextModelPersist = false;
+let initialModelSubFired = false;
+
+export function reloadModelSettingsFromStorage(): void {
   if (typeof localStorage === 'undefined') return;
+  try {
+    const next = loadSettings();
+    if (JSON.stringify(get(modelSettings)) === JSON.stringify(next)) return;
+    if (persistTimer) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
+    suppressNextModelPersist = true;
+    modelSettings.set(next);
+    suppressNextModelPersist = false;
+  } catch {}
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', e => {
+    if (e.key === SETTINGS_KEY) {
+      reloadModelSettingsFromStorage();
+    }
+  });
+}
+
+modelSettings.subscribe(val => {
+  if (!initialModelSubFired) {
+    initialModelSubFired = true;
+    return;
+  }
+  if (suppressNextModelPersist || typeof localStorage === 'undefined') return;
   if (persistTimer) clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
     try {
@@ -399,15 +429,6 @@ export function buildSamplingPayload(
 }
 
 export function buildSmillsSystemPrompt(enabledTools: ChatToolId[]): string {
-  const now = new Date();
-  const date = now.toLocaleDateString('en-US', {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-
   const hasCalc = enabledTools.includes('calculator');
   const hasSearch = enabledTools.includes('web_search');
   const hasMulti = enabledTools.includes('web_search_multi');
@@ -417,8 +438,7 @@ export function buildSmillsSystemPrompt(enabledTools: ChatToolId[]): string {
 
   const lines: string[] = [
     `You are a knowledgeable, friendly, and honest AI assistant.`,
-    `Current date: ${date} (${tz}).`,
-    `You know the real current date from the computer system. When the user asks about the date, day, or current events, answer using this knowledge.`,
+    `Each user message includes its immutable local timestamp (e.g. [Local time: Sat, Dec 12, 2026, 22:10 UTC+3]). When the user asks about the current date, day, time, or recent events, use the timestamp on the latest user message.`,
     ``,
     `PERSONALITY & BEHAVIOR:`,
     `- Be warm, friendly, and genuinely supportive. If the user is facing difficult moments or stressful situations, offer empathetic encouragement and helpful guidance.`,

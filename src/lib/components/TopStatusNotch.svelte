@@ -46,9 +46,7 @@
   let notesFadeTop = $state(0);
   let notesFadeBot = $state(0);
 
-  const iconTranslateY = $derived(
-    notesExpanded ? 1 : displayed.actions?.length ? 18 : displayed.description ? 8 : 0
-  );
+  const iconTranslateY = $derived(displayed.description ? 6 : 0);
 
   function updateNotesScrollFade() {
     if (!notesScrollEl) {
@@ -467,40 +465,42 @@
 
 <div class="notch-measurer" bind:this={measurerEl} aria-hidden="true">
   <div class="notch-inner">
-    <span class="notch-icon-slot"></span>
-    <div class="notch-text-col">
-      <div class="notch-title">{displayed.title || 'Starting model...'}</div>
-      {#if displayed.kind === 'loading'}
-        <div class="notch-desc">
-          {displayed.description || 'Loading into memory'}, {displayed.etaLabel || '~8s'} left
-        </div>
-      {:else if displayed.description}
-        <div class="notch-desc">{displayed.description}</div>
-      {/if}
-      {#if notesExpanded && displayed.notesBullets && displayed.notesBullets.length > 0}
-        <div class="notch-notes-drawer">
-          <div class="notch-notes-scroll">
-            <ul class="notch-notes-list">
-              {#each displayed.notesBullets as item, idx (idx)}
-                <li class="notch-note-item">
-                  <span class="notch-note-dot"></span>
-                  <span>{item}</span>
-                </li>
-              {/each}
-            </ul>
+    <div class="notch-header">
+      <span class="notch-icon-slot"></span>
+      <div class="notch-text-col">
+        <div class="notch-title">{displayed.title || 'Starting model...'}</div>
+        {#if displayed.kind === 'loading'}
+          <div class="notch-desc">
+            {displayed.description || 'Loading into memory'}, {displayed.etaLabel || '~8s'} left
           </div>
-        </div>
-      {/if}
-      {#if displayed.actions && displayed.actions.length > 0}
-        <div class="notch-actions">
-          {#each displayed.actions as act (act.id)}
-            <span class="notch-action-btn {act.variant === 'primary' ? 'notch-action-primary' : 'notch-action-secondary'}">
-              {act.id === 'whats-new' && notesExpanded ? 'Hide notes' : act.label}
-            </span>
-          {/each}
-        </div>
-      {/if}
+        {:else if displayed.description}
+          <div class="notch-desc">{displayed.description}</div>
+        {/if}
+      </div>
     </div>
+    {#if notesExpanded && displayed.notesBullets && displayed.notesBullets.length > 0}
+      <div class="notch-notes-drawer">
+        <div class="notch-notes-scroll">
+          <ul class="notch-notes-list">
+            {#each displayed.notesBullets as item, idx (idx)}
+              <li class="notch-note-item">
+                <span class="notch-note-dot"></span>
+                <span>{item}</span>
+              </li>
+            {/each}
+          </ul>
+        </div>
+      </div>
+    {/if}
+    {#if displayed.actions && displayed.actions.length > 0}
+      <div class="notch-actions">
+        {#each displayed.actions as act (act.id)}
+          <span class="notch-action-btn {act.variant === 'primary' ? 'notch-action-primary' : 'notch-action-secondary'}">
+            {act.id === 'whats-new' && notesExpanded ? 'Hide notes' : act.label}
+          </span>
+        {/each}
+      </div>
+    {/if}
   </div>
 </div>
 
@@ -523,114 +523,115 @@
             class:is-out={contentPhase === 'out'}
             style="width: {Math.max(216, settleW - 40)}px;"
           >
+            <div class="notch-header">
+              <span
+                class="notch-icon-slot"
+                class:is-error={displayed.kind === 'error'}
+                class:is-loading={displayed.kind === 'loading' || displayed.kind === 'unloading'}
+                class:is-success={displayed.kind === 'success'}
+                style="transform: translateY({iconTranslateY}px);"
+              >
+                {#if displayed.kind === 'success'}
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9.5" />
+                    <path d="M8.5 12.4 L10.9 14.8 L15.8 9.6" />
+                  </svg>
+                {:else if displayed.kind === 'update'}
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9.5" />
+                    <path d="M12 8v6.5" />
+                    <path d="M9.2 12.2L12 15l2.8-2.8" />
+                  </svg>
+                {:else}
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9.5" />
+                    <path d="M12 7.8v5.1" />
+                    <circle cx="12" cy="16.1" r="0.9" fill="currentColor" stroke="none" />
+                  </svg>
+                {/if}
+              </span>
 
-            <span
-              class="notch-icon-slot"
-              class:is-error={displayed.kind === 'error'}
-              class:is-loading={displayed.kind === 'loading' || displayed.kind === 'unloading'}
-              class:is-success={displayed.kind === 'success'}
-              style="transform: translateY({iconTranslateY}px);"
-            >
-              {#if displayed.kind === 'success'}
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9.5" />
-                  <path d="M8.5 12.4 L10.9 14.8 L15.8 9.6" />
-                </svg>
-              {:else if displayed.kind === 'update'}
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9.5" />
-                  <path d="M12 8v6.5" />
-                  <path d="M9.2 12.2L12 15l2.8-2.8" />
-                </svg>
-              {:else}
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9.5" />
-                  <path d="M12 7.8v5.1" />
-                  <circle cx="12" cy="16.1" r="0.9" fill="currentColor" stroke="none" />
-                </svg>
-              {/if}
-            </span>
+              <div class="notch-text-col">
 
-            <div class="notch-text-col">
-
-              <div class="notch-title">
-                {#each titleWords.words as w, wi (wi)}
-                  <span
-                    class="n-word"
-                    style="--delay: {w.idx * titleDelayStep}ms;"
-                  >{w.text}</span>{#if wi < titleWords.words.length - 1}{' '}{/if}
-                {/each}
-              </div>
-
-              {#if displayed.kind === 'loading'}
-                <p class="notch-desc notch-desc-loading">
-                  {#each descWords.words as w, wi (wi)}
+                <div class="notch-title">
+                  {#each titleWords.words as w, wi (wi)}
                     <span
                       class="n-word"
-                      style="--delay: {30 + w.idx * descDelayStep}ms;"
-                    >{w.text}</span>{' '}{/each}<span
-                    class="n-word eta-group"
-                    style="--delay: {30 + descWords.words.length * descDelayStep}ms;"
-                  ><span class="eta-value">{displayed.etaLabel ?? '~3s'}</span> left</span>
-                </p>
-              {:else if displayed.description}
-                <p class="notch-desc" class:is-info={displayed.kind === 'info'} bind:this={descEl}>
-                  <span class="notch-desc-flow">{#each descWords.words as w, wi (wi)}<span
-                      class="n-word"
-                      style="--delay: {30 + w.idx * descDelayStep}ms;"
-                    >{w.text}</span>{#if wi < descWords.words.length - 1}{' '}{/if}{/each}</span>
-                </p>
-              {/if}
+                      style="--delay: {w.idx * titleDelayStep}ms;"
+                    >{w.text}</span>{#if wi < titleWords.words.length - 1}{' '}{/if}
+                  {/each}
+                </div>
 
-              {#if displayed.notesBullets && displayed.notesBullets.length > 0}
-                <div class="notch-notes-reveal" class:is-open={notesExpanded}>
-                  <div class="notch-notes-reveal-inner">
-                    <div class="notch-notes-drawer">
-                      <div
-                        class="notch-notes-scroll"
-                        bind:this={notesScrollEl}
-                        onscroll={updateNotesScrollFade}
-                        style="--scroll-fade-top: {notesFadeTop}px; --scroll-fade-bot: {notesFadeBot}px;"
-                      >
-                        <ul class="notch-notes-list">
-                          {#each displayed.notesBullets as item, idx (idx)}
-                            <li class="notch-note-item">
-                              <span class="notch-note-dot"></span>
-                              <span>{item}</span>
-                            </li>
-                          {/each}
-                        </ul>
-                      </div>
+                {#if displayed.kind === 'loading'}
+                  <p class="notch-desc notch-desc-loading">
+                    {#each descWords.words as w, wi (wi)}
+                      <span
+                        class="n-word"
+                        style="--delay: {30 + w.idx * descDelayStep}ms;"
+                      >{w.text}</span>{' '}{/each}<span
+                      class="n-word eta-group"
+                      style="--delay: {30 + descWords.words.length * descDelayStep}ms;"
+                    ><span class="eta-value">{displayed.etaLabel ?? '~3s'}</span> left</span>
+                  </p>
+                {:else if displayed.description}
+                  <p class="notch-desc" class:is-info={displayed.kind === 'info'} bind:this={descEl}>
+                    <span class="notch-desc-flow">{#each descWords.words as w, wi (wi)}<span
+                        class="n-word"
+                        style="--delay: {30 + w.idx * descDelayStep}ms;"
+                      >{w.text}</span>{#if wi < descWords.words.length - 1}{' '}{/if}{/each}</span>
+                  </p>
+                {/if}
+              </div>
+            </div>
+
+            {#if displayed.notesBullets && displayed.notesBullets.length > 0}
+              <div class="notch-notes-reveal" class:is-open={notesExpanded}>
+                <div class="notch-notes-reveal-inner">
+                  <div class="notch-notes-drawer">
+                    <div
+                      class="notch-notes-scroll"
+                      bind:this={notesScrollEl}
+                      onscroll={updateNotesScrollFade}
+                      style="--scroll-fade-top: {notesFadeTop}px; --scroll-fade-bot: {notesFadeBot}px;"
+                    >
+                      <ul class="notch-notes-list">
+                        {#each displayed.notesBullets as item, idx (idx)}
+                          <li class="notch-note-item">
+                            <span class="notch-note-dot"></span>
+                            <span>{item}</span>
+                          </li>
+                        {/each}
+                      </ul>
                     </div>
                   </div>
                 </div>
-              {/if}
+              </div>
+            {/if}
 
-              {#if displayed.actions && displayed.actions.length > 0}
-                <div
-                  class="notch-actions n-word"
-                  style="--delay: {contentPhase === 'out' ? 0 : 70 + descWords.words.length * descDelayStep}ms;"
-                >
-                  {#each displayed.actions as act (act.id)}
-                    <button
-                      type="button"
-                      class="notch-action-btn {act.variant === 'primary' ? 'notch-action-primary' : 'notch-action-secondary'}"
-                      onclick={async () => {
-                        if (act.id === 'whats-new') {
-                          notesExpanded = !notesExpanded;
-                          await measureAndAim(false, true);
-                          void tick().then(updateNotesScrollFade);
-                        } else {
-                          triggerNotchAction(displayed.seq, act.id);
-                        }
-                      }}
-                    >
-                      {act.id === 'whats-new' && notesExpanded ? 'Hide notes' : act.label}
-                    </button>
-                  {/each}
-                </div>
-              {/if}
-            </div>
+            {#if displayed.actions && displayed.actions.length > 0}
+              <div
+                class="notch-actions n-word"
+                style="--delay: {contentPhase === 'out' ? 0 : 70 + descWords.words.length * descDelayStep}ms;"
+              >
+                {#each displayed.actions as act (act.id)}
+                  <button
+                    type="button"
+                    class="notch-action-btn {act.variant === 'primary' ? 'notch-action-primary' : 'notch-action-secondary'}"
+                    onclick={async () => {
+                      if (act.id === 'whats-new') {
+                        notesExpanded = !notesExpanded;
+                        await measureAndAim(false, true);
+                        void tick().then(updateNotesScrollFade);
+                      } else {
+                        triggerNotchAction(displayed.seq, act.id);
+                      }
+                    }}
+                  >
+                    {act.id === 'whats-new' && notesExpanded ? 'Hide notes' : act.label}
+                  </button>
+                {/each}
+              </div>
+            {/if}
           </div>
         {/key}
       {/if}
@@ -700,10 +701,18 @@
 
   .notch-inner {
     display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    flex-shrink: 0;
+    min-width: 0;
+  }
+
+  .notch-header {
+    display: flex;
     align-items: flex-start;
     gap: 11px;
     width: 100%;
-    flex-shrink: 0;
     min-width: 0;
   }
 
@@ -960,7 +969,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-top: 8px;
+    margin-top: 9px;
     padding-bottom: 2px;
   }
 
@@ -987,7 +996,7 @@
   }
 
   .notch-notes-drawer {
-    margin-top: 6px;
+    margin-top: 8px;
     background: var(--shell-hover, rgba(255, 255, 255, 0.06));
     border-radius: 12px;
     padding: 6px 8px;

@@ -53,6 +53,7 @@
     pauseDownload,
     resumeDownload,
     cancelDownload,
+    dismissDownload,
     fmtBytes,
     fmtSpeed,
     fmtEta,
@@ -2574,15 +2575,43 @@
     orderedDl.filter(d => !(dlKey(d.model_id, d.file_name) in $hiddenDlKeys)),
   );
 
-  function dlLandIn(node: HTMLElement, { duration = 100 }: { duration?: number } = {}) {
+  const dlPanelEase = (t: number): number => 1 - Math.pow(1 - t, 4);
+
+  function dlItemIn(node: HTMLElement, { duration = 280 }: { duration?: number } = {}) {
+    const cs = getComputedStyle(node);
+    const h = node.offsetHeight;
+    const pt = parseFloat(cs.paddingTop) || 0;
+    const pb = parseFloat(cs.paddingBottom) || 0;
+    const mb = parseFloat(cs.marginBottom) || 0;
     return {
       duration,
-      easing: cubicOut,
-      css: (t: number) => `opacity: 1; transform: scale(${0.98 + 0.02 * t});`,
+      easing: dlPanelEase,
+      css: (t: number) => {
+        const op = Math.min(1, t * 1.45);
+        const y = (1 - t) * -5;
+        const sc = 0.96 + 0.04 * t;
+        const blur = (1 - t) * 2.5;
+        return `overflow: hidden; height: ${(t * h).toFixed(2)}px; padding-top: ${(t * pt).toFixed(2)}px; padding-bottom: ${(t * pb).toFixed(2)}px; margin-bottom: ${(t * mb).toFixed(2)}px; opacity: ${op.toFixed(3)}; transform: translateY(${y.toFixed(2)}px) scale(${sc.toFixed(4)}); filter: blur(${blur.toFixed(2)}px);`;
+      },
     };
   }
 
-  const dlPanelEase = (t: number): number => 1 - Math.pow(1 - t, 4);
+  function dlItemOut(node: HTMLElement, { duration = 240 }: { duration?: number } = {}) {
+    const cs = getComputedStyle(node);
+    const h = node.offsetHeight;
+    const pt = parseFloat(cs.paddingTop) || 0;
+    const pb = parseFloat(cs.paddingBottom) || 0;
+    const mb = parseFloat(cs.marginBottom) || 0;
+    return {
+      duration,
+      easing: cubicOut,
+      css: (t: number) => {
+        const sc = 0.95 + 0.05 * t;
+        const blur = (1 - t) * 2;
+        return `overflow: hidden; height: ${(t * h).toFixed(2)}px; padding-top: ${(t * pt).toFixed(2)}px; padding-bottom: ${(t * pb).toFixed(2)}px; margin-bottom: ${(t * mb).toFixed(2)}px; opacity: ${t.toFixed(3)}; transform: scale(${sc.toFixed(4)}); filter: blur(${blur.toFixed(2)}px); pointer-events: none;`;
+      },
+    };
+  }
 
   function dlPanelIn(node: HTMLElement, { duration = 560 }: { duration?: number } = {}) {
     return {
@@ -3435,6 +3464,7 @@
 {#if $downloadsOpen}
   <div
     class="dl-panel"
+    class:is-empty={visibleDl.length === 0}
     onclick={e => e.stopPropagation()}
     in:dlPanelIn={{ duration: 560 }}
     out:dlPanelOut={{ duration: 200 }}
@@ -3443,64 +3473,117 @@
   >
     <div class="dl-panel-title">Downloads</div>
     {#if visibleDl.length === 0}
-      <div class="dl-empty">No active downloads</div>
+      <div class="dl-empty" in:fade={{ duration: 180, delay: 140 }}>No active downloads</div>
     {:else}
-      {#each visibleDl as item (item.id)}
-        <div
-          class="dl-item"
-          class:paused={item.status === 'paused'}
-          in:dlLandIn={{ duration: 100 }}
-          out:fade={{ duration: 150 }}
-          animate:flip={{ duration: 450, easing: jellyEase }}
-        >
-          <div class="dl-item-name">{item.file_name}</div>
-          <div class="dl-item-model">{item.model_id}</div>
-          <div class="dl-bar">
-            <div
-              class="dl-bar-fill"
-              class:indeterminate={item.status === 'paused' || (item.status === 'running' && item.total <= 0)}
-              style="width: {item.total > 0 ? Math.min(100, (item.downloaded / item.total) * 100) : 0}%"
-            ></div>
-          </div>
-          <div class="dl-item-bottom">
-            <span class="dl-stats">
+      <div class="dl-list">
+        {#each visibleDl as item (item.id)}
+          {@const pct = item.total > 0 ? Math.min(100, (item.downloaded / item.total) * 100) : 0}
+          {@const remaining = item.total > 0 ? Math.max(0, item.total - item.downloaded) : 0}
+          {@const eta = item.status === 'running' && item.total > 0 && item.speedBps > 0 ? fmtEta(remaining / item.speedBps) : null}
+          <div
+            class="dl-item"
+            class:paused={item.status === 'paused'}
+            class:is-done={item.status === 'done'}
+            class:is-error={item.status === 'error'}
+            class:is-cancelled={item.status === 'cancelled'}
+            in:dlItemIn={{ duration: 280 }}
+            out:dlItemOut={{ duration: 240 }}
+            animate:flip={{ duration: 320, easing: dlPanelEase }}
+          >
+            <div class="dl-item-top">
+              <div class="dl-item-meta">
+                <div class="dl-item-name">{item.file_name}</div>
+                {#if item.model_id}
+                  <div class="dl-item-model">{item.model_id}</div>
+                {/if}
+              </div>
+              <div class="dl-item-side">
+                {#if item.total > 0 && (item.status === 'running' || item.status === 'paused')}
+                  <span class="dl-pct">{pct.toFixed(pct >= 10 || pct === 0 ? 1 : 2)}%</span>
+                {/if}
+                {#if item.status !== 'done'}
+                  <span class="dl-actions">
+                    {#if item.status === 'running' && item.id >= 0 && item.model_id !== 'llama.cpp / Runtime'}
+                      <button class="dl-act" onclick={() => pauseDownload(item.id)} aria-label="Pause" title="Pause">
+                        <Icon name="pause" size={10} />
+                      </button>
+                    {:else if item.status === 'paused' && item.id >= 0 && item.model_id !== 'llama.cpp / Runtime'}
+                      <button class="dl-act" onclick={() => resumeDownload(item.id)} aria-label="Resume" title="Resume">
+                        <Icon name="play" size={10} />
+                      </button>
+                    {/if}
+                    {#if item.status === 'cancelled' || item.status === 'error'}
+                      <button class="dl-act dl-act-dismiss" onclick={() => dismissDownload(item.id)} aria-label="Remove" title="Remove">
+                        <Icon name="close" size={10} />
+                      </button>
+                    {:else}
+                      <button class="dl-act dl-act-danger" onclick={() => cancelDownload(item.id)} aria-label="Cancel" title="Cancel">
+                        <Icon name="close" size={10} />
+                      </button>
+                    {/if}
+                  </span>
+                {/if}
+              </div>
+            </div>
+
+            <div class="dl-bar">
+              <div
+                class="dl-bar-fill"
+                class:indeterminate={item.status === 'running' && item.total <= 0}
+                style="width: {item.status === 'done' ? 100 : pct}%"
+              ></div>
+            </div>
+
+            <div class="dl-stats">
               {#if item.status === 'running'}
                 {#if item.total > 0 && item.downloaded >= item.total}
-                  Extracting...
+                  <span class="dl-stat-hi">{fmtBytes(item.total)}</span>
+                  <span class="dl-stat-dot">·</span>
+                  <span>Extracting...</span>
                 {:else if item.total > 0}
-                  {fmtBytes(item.downloaded)} of {fmtBytes(item.total)} · {fmtSpeed(item.speedBps)} · {fmtEta(item.speedBps > 0 ? (item.total - item.downloaded) / item.speedBps : Infinity)} left
+                  <span class="dl-stat-hi">{fmtBytes(item.downloaded)}</span>
+                  <span>/ {fmtBytes(item.total)}</span>
+                  <span class="dl-stat-dot">·</span>
+                  <span class="dl-stat-hi">{fmtBytes(remaining)} left</span>
+                  <span class="dl-stat-dot">·</span>
+                  <span>{fmtSpeed(item.speedBps)}</span>
+                  {#if eta && eta !== '—'}
+                    <span class="dl-stat-dot">·</span>
+                    <span class="dl-stat-hi">{eta}</span>
+                  {/if}
                 {:else if item.downloaded > 0}
-                  {fmtBytes(item.downloaded)} downloaded
+                  <span class="dl-stat-hi">{fmtBytes(item.downloaded)}</span>
+                  <span>downloaded</span>
+                  {#if item.speedBps > 0}
+                    <span class="dl-stat-dot">·</span>
+                    <span>{fmtSpeed(item.speedBps)}</span>
+                  {/if}
                 {:else}
-                  Installing...
+                  <span>Installing...</span>
                 {/if}
               {:else if item.status === 'paused'}
-                Paused — {fmtBytes(item.downloaded)} of {fmtBytes(item.total)}
+                <span class="dl-stat-hi">Paused</span>
+                {#if item.total > 0}
+                  <span class="dl-stat-dot">·</span>
+                  <span>{fmtBytes(item.downloaded)} / {fmtBytes(item.total)}</span>
+                  <span class="dl-stat-dot">·</span>
+                  <span class="dl-stat-hi">{fmtBytes(remaining)} left</span>
+                {/if}
+              {:else if item.status === 'cancelled'}
+                <span class="dl-stat-cancelled">Cancelled</span>
               {:else if item.status === 'done'}
-                Completed
+                <span class="dl-stat-done">Completed</span>
+                {#if item.total > 0}
+                  <span class="dl-stat-dot">·</span>
+                  <span>{fmtBytes(item.total)}</span>
+                {/if}
               {:else if item.status === 'error'}
-                {item.error ?? 'Failed'}
+                <span class="dl-stat-err">{item.error ?? 'Failed'}</span>
               {/if}
-            </span>
-            <span class="dl-actions">
-              {#if item.status === 'running' && item.id >= 0 && item.model_id !== 'llama.cpp / Runtime'}
-                <button class="dl-act" onclick={() => pauseDownload(item.id)} aria-label="Pause">
-                  <Icon name="pause" size={13} />
-                </button>
-              {:else if item.status === 'paused' && item.id >= 0 && item.model_id !== 'llama.cpp / Runtime'}
-                <button class="dl-act" onclick={() => resumeDownload(item.id)} aria-label="Resume">
-                  <Icon name="play" size={13} />
-                </button>
-              {/if}
-              {#if item.status !== 'done'}
-                <button class="dl-act dl-act-danger" onclick={() => cancelDownload(item.id)} aria-label="Cancel">
-                  <Icon name="close" size={13} />
-                </button>
-              {/if}
-            </span>
+            </div>
           </div>
-        </div>
-      {/each}
+        {/each}
+      </div>
     {/if}
   </div>
 {/if}
@@ -3588,7 +3671,7 @@
   }
 
   .sidebar {
-    width: var(--sidebar-w, 50px);
+    width: var(--sidebar-w, 44px);
     min-width: 0;
     background: transparent !important;
     border: none !important;
@@ -3691,6 +3774,13 @@
     flex: 0 0 auto;
     padding: 0 8px;
     overflow: hidden;
+    transition: padding 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .sidebar:not(.expanded) .sidebar-header,
+  .sidebar:not(.expanded) .sidebar-nav,
+  .sidebar:not(.expanded) .sidebar-bottom {
+    padding: 0 5px;
   }
 
   .sidebar-header {
@@ -3746,7 +3836,7 @@
     opacity: 0;
     visibility: hidden;
     transform: translateX(-10px) scale(0.95);
-    transition: opacity 0.15s ease, transform 0.15s ease, visibility 0s 0.15s;
+    transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 0.22s;
     user-select: none;
   }
 
@@ -4144,14 +4234,14 @@
     opacity: 0;
     visibility: hidden;
     transform: translateX(-8px);
-    transition: opacity 0.12s ease, transform 0.12s ease, visibility 0s;
+    transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 0.22s;
   }
 
   .sidebar.expanded .nav-label {
     opacity: 1;
     visibility: visible;
     transform: translateX(0);
-    transition: opacity 0.3s var(--ease) 0.14s, transform 0.3s var(--ease) 0.14s, visibility 0s;
+    transition: opacity 0.3s var(--ease) 0.14s, transform 0.3s var(--ease) 0.14s, visibility 0s 0s;
   }
 
   .dl-badge {
@@ -4185,112 +4275,216 @@
     position: fixed;
     left: 12px;
     bottom: 12px;
-    width: 340px;
-    max-height: 440px;
+    width: min(404px, calc(100vw - 24px));
+    max-height: 310px;
     overflow-y: auto;
-    padding: 16px;
+    padding: 8px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    border-radius: 22px;
-    background: rgba(18, 18, 18, 0.96);
-    backdrop-filter: blur(30px) saturate(1.5);
-    -webkit-backdrop-filter: blur(30px) saturate(1.5);
+    gap: 5px;
+    border-radius: 15px;
+    background: rgba(18, 18, 18, 0.94);
+    backdrop-filter: blur(28px) saturate(1.5);
+    -webkit-backdrop-filter: blur(28px) saturate(1.5);
     border: none;
-    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.8);
+    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.8);
     transform-origin: bottom left;
+    transition: width 260ms var(--ease);
     z-index: 1400;
   }
 
+  .dl-panel.is-empty {
+    width: 204px;
+  }
+
   .dl-panel-title {
-    font-size: 13px;
-    font-weight: 800;
-    color: var(--text);
-    letter-spacing: -0.2px;
+    font-size: 11px;
+    font-weight: 750;
+    color: var(--text-dim);
+    letter-spacing: -0.1px;
+    line-height: 1.2;
+    padding: 1px 2px 0;
   }
 
   .dl-empty {
-    font-size: 12px;
+    font-size: 11px;
     color: var(--text-faint);
-    padding: 6px 2px 2px;
+    padding: 1px 2px 2px;
+  }
+
+  .dl-list {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: -5px;
   }
 
   .dl-item {
-    padding: 12px 13px;
-    border-radius: 16px;
-    background: rgba(255, 255, 255, 0.04);
+    padding: 7px 9px;
+    margin-bottom: 5px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.045);
     display: flex;
     flex-direction: column;
-    gap: 7px;
-    transition: opacity var(--t-fast);
+    gap: 4px;
+    transition: opacity 220ms ease, background 220ms ease;
+  }
+
+  .dl-item:hover {
+    background: rgba(255, 255, 255, 0.065);
   }
 
   .dl-item.paused { opacity: 0.65; }
 
+  .dl-item.is-cancelled {
+    background: rgba(255, 255, 255, 0.025);
+  }
+
+  .dl-item.is-cancelled:hover {
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  .dl-item-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .dl-item-meta {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
   .dl-item-name {
-    font-size: 12.5px;
+    font-size: 11.5px;
     font-weight: 700;
+    line-height: 1.2;
     color: var(--text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
+    transition: color 220ms ease;
   }
 
   .dl-item-model {
-    font-size: 10.5px;
+    font-size: 9.5px;
+    line-height: 1.15;
     color: var(--text-faint);
     font-family: var(--font-mono);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    margin-top: -4px;
+    overflow-wrap: anywhere;
+    transition: color 220ms ease;
+  }
+
+  .dl-item.is-cancelled .dl-item-name,
+  .dl-item.is-cancelled .dl-item-model {
+    color: rgba(255, 255, 255, 0.34);
+  }
+
+  .dl-item-side {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .dl-pct {
+    font-size: 10px;
+    font-weight: 600;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-dim);
   }
 
   .dl-bar {
-    height: 5px;
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.1);
+    height: 3px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.09);
     overflow: hidden;
   }
 
   .dl-bar-fill {
     height: 100%;
-    border-radius: 4px;
+    border-radius: 999px;
     background: #fff;
-    transition: width 0.25s linear;
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.28);
+    transition: width 0.25s linear, background 220ms ease, box-shadow 220ms ease;
   }
 
-  .dl-item-bottom {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
+  .dl-item.is-cancelled .dl-bar-fill {
+    background: rgba(255, 255, 255, 0.18);
+    box-shadow: none;
+  }
+
+  .dl-item.is-done .dl-bar-fill {
+    background: #4ade80;
+    box-shadow: 0 0 8px rgba(74, 222, 128, 0.35);
+  }
+
+  .dl-item.is-error .dl-bar-fill {
+    background: var(--danger);
+    box-shadow: none;
+  }
+
+  .dl-bar-fill.indeterminate {
+    width: 36% !important;
+    animation: dl-indeterminate 1.25s ease-in-out infinite;
+  }
+
+  @keyframes dl-indeterminate {
+    0% { transform: translateX(-110%); }
+    100% { transform: translateX(300%); }
   }
 
   .dl-stats {
-    font-size: 10.5px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 3px;
+    font-size: 10px;
+    line-height: 1.15;
     color: var(--text-faint);
     font-family: var(--font-mono);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .dl-stat-hi {
+    color: var(--text-dim);
+  }
+
+  .dl-stat-dot {
+    opacity: 0.45;
+  }
+
+  .dl-stat-cancelled {
+    color: rgba(255, 255, 255, 0.38);
+  }
+
+  .dl-stat-done {
+    color: #4ade80;
+    font-weight: 600;
+  }
+
+  .dl-stat-err {
+    color: var(--danger);
+    overflow-wrap: anywhere;
   }
 
   .dl-actions {
     display: flex;
-    gap: 4px;
+    align-items: center;
+    gap: 3px;
     flex-shrink: 0;
   }
 
   .dl-act {
-    width: 24px;
-    height: 24px;
+    width: 18px;
+    height: 18px;
     display: flex;
     align-items: center;
     justify-content: center;
     border: none;
-    border-radius: 8px;
+    border-radius: 5px;
     background: rgba(255, 255, 255, 0.06);
     color: var(--text-dim);
     cursor: pointer;
@@ -4302,17 +4496,87 @@
   }
 
   .dl-act:hover {
-    background: rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.13);
     color: #fff;
   }
 
   .dl-act:hover :global(svg) {
-    transform: scale(1.12);
+    transform: scale(1.1);
   }
 
   .dl-act-danger:hover {
     background: var(--danger-dim);
     color: var(--danger);
+  }
+
+  .dl-act-dismiss {
+    background: rgba(255, 255, 255, 0.04);
+    color: rgba(255, 255, 255, 0.42);
+  }
+
+  .dl-act-dismiss:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.85);
+  }
+
+  :global(.light-theme) .dl-panel {
+    background: rgba(246, 246, 248, 0.94);
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.16);
+  }
+
+  :global(.light-theme) .dl-item {
+    background: rgba(0, 0, 0, 0.04);
+  }
+
+  :global(.light-theme) .dl-item:hover {
+    background: rgba(0, 0, 0, 0.065);
+  }
+
+  :global(.light-theme) .dl-item.is-cancelled {
+    background: rgba(0, 0, 0, 0.025);
+  }
+
+  :global(.light-theme) .dl-item.is-cancelled .dl-item-name,
+  :global(.light-theme) .dl-item.is-cancelled .dl-item-model,
+  :global(.light-theme) .dl-stat-cancelled {
+    color: rgba(0, 0, 0, 0.36);
+  }
+
+  :global(.light-theme) .dl-bar {
+    background: rgba(0, 0, 0, 0.09);
+  }
+
+  :global(.light-theme) .dl-bar-fill {
+    background: #111;
+    box-shadow: none;
+  }
+
+  :global(.light-theme) .dl-item.is-cancelled .dl-bar-fill {
+    background: rgba(0, 0, 0, 0.18);
+  }
+
+  :global(.light-theme) .dl-act {
+    background: rgba(0, 0, 0, 0.06);
+  }
+
+  :global(.light-theme) .dl-act:hover {
+    background: rgba(0, 0, 0, 0.12);
+    color: #111;
+  }
+
+  :global(.light-theme) .dl-act-danger:hover {
+    background: rgba(220, 38, 38, 0.12);
+    color: #dc2626;
+  }
+
+  :global(.light-theme) .dl-act-dismiss {
+    background: rgba(0, 0, 0, 0.04);
+    color: rgba(0, 0, 0, 0.42);
+  }
+
+  :global(.light-theme) .dl-act-dismiss:hover {
+    background: rgba(0, 0, 0, 0.1);
+    color: rgba(0, 0, 0, 0.85);
   }
 
   .chat-list-wrapper {
@@ -4325,14 +4589,18 @@
     overflow: hidden;
     opacity: 0;
     visibility: hidden;
+    pointer-events: none;
+    transform: translateX(-6px);
 
-    transition: opacity 0.15s ease, visibility 0s;
+    transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 0.22s;
   }
 
   .sidebar.expanded .chat-list-wrapper {
     opacity: 1;
     visibility: visible;
-    transition: opacity 0.28s var(--ease) 0.3s, visibility 0s;
+    pointer-events: auto;
+    transform: translateX(0);
+    transition: opacity 0.28s var(--ease) 0.3s, transform 0.28s var(--ease) 0.3s, visibility 0s 0s;
   }
 
   .chat-smoke {

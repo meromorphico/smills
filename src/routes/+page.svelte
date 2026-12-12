@@ -118,6 +118,7 @@
   } from '../lib/stores/config';
   import { runInit } from '../lib/stores/engine';
   import { initDownloads } from '../lib/stores/downloads';
+  import { initDeepLinks } from '../lib/stores/deepLink';
   import { checkDependencies } from '../lib/stores/dependencies';
   import { enableCRT } from '../lib/fx/crt_shader';
   import { chatStore, activeConversation, activeChatProjectId, isGenerating, chatTitling } from '../lib/stores/chat';
@@ -570,7 +571,7 @@
   const FRAME_T = 5;
   const FRAME_R = 5;
   const FRAME_B = 5;
-  const CANVAS_RADIUS = 26;
+  const CANVAS_RADIUS = 32;
   const ISLAND_RADIUS = 14;
 
   interface ComputedShellClip {
@@ -784,7 +785,7 @@
     const liveSidebarW = q(
       sidebarEl
         ? sidebarEl.getBoundingClientRect().width * invScaleX
-        : ($sidebarExpanded ? $sidebarWidth : 50),
+        : ($sidebarExpanded ? $sidebarWidth : 44),
     );
 
     const codeW = cachedCodePanelEl ? cachedCodePanelEl.getBoundingClientRect().width * invScaleX : 0;
@@ -1238,6 +1239,15 @@
     runInit();
     initDownloads();
 
+    let unlistenDeepLinks: (() => void) | null = null;
+    void initDeepLinks().then(cleanup => {
+      if (destroyed) {
+        cleanup();
+      } else {
+        unlistenDeepLinks = cleanup;
+      }
+    });
+
     let unlistenContinue: (() => void) | null = null;
     import('@tauri-apps/api/event').then(({ listen }) => {
       if (destroyed) return;
@@ -1273,6 +1283,7 @@
       activeTimeouts.forEach(clearTimeout);
       activeTimeouts.clear();
       unsubConfig();
+      if (unlistenDeepLinks) unlistenDeepLinks();
       if (unlistenContinue) unlistenContinue();
       if (unlistenResize) unlistenResize();
       if (typeof document !== 'undefined') {

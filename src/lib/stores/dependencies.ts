@@ -138,6 +138,8 @@ export function flushDeferredOnboarding(): void {
 
 let sessionUpdatePromptHandled = false;
 let updatePromptTimer: ReturnType<typeof setTimeout> | null = null;
+let lastNotchActive = false;
+let lastNotchClosedAt = 0;
 
 function canShowUpdateNotch(): boolean {
   if (sessionUpdatePromptHandled) return false;
@@ -151,7 +153,7 @@ function canShowUpdateNotch(): boolean {
   if (!report || !report.needs_update) return false;
   if ('llama_installed' in report && !(report as { llama_installed?: boolean }).llama_installed) return false;
   const notch = get(statusNotch);
-  if (notch.active && (notch.kind === 'loading' || notch.kind === 'unloading' || notch.kind === 'error')) {
+  if (notch.active) {
     return false;
   }
   return true;
@@ -163,6 +165,8 @@ function scheduleUpdateNotchCheck(): void {
     updatePromptTimer = null;
   }
   if (!canShowUpdateNotch()) return;
+  const msSinceClose = lastNotchClosedAt > 0 ? Date.now() - lastNotchClosedAt : Infinity;
+  const delayMs = msSinceClose < 700 ? Math.max(350, 700 - msSinceClose) : 350;
   updatePromptTimer = setTimeout(() => {
     updatePromptTimer = null;
     if (!canShowUpdateNotch()) return;
@@ -188,7 +192,7 @@ function scheduleUpdateNotchCheck(): void {
         }
       }
     );
-  }, 350);
+  }, delayMs);
 }
 
 if (typeof window !== 'undefined') {
@@ -198,4 +202,19 @@ if (typeof window !== 'undefined') {
   welcomeTourOpen.subscribe(() => scheduleUpdateNotchCheck());
   onboardingOpen.subscribe(() => scheduleUpdateNotchCheck());
   dependencyReport.subscribe(() => scheduleUpdateNotchCheck());
+  statusNotch.subscribe((notch) => {
+    if (notch.active) {
+      lastNotchActive = true;
+      if (updatePromptTimer) {
+        clearTimeout(updatePromptTimer);
+        updatePromptTimer = null;
+      }
+      return;
+    }
+    if (lastNotchActive) {
+      lastNotchActive = false;
+      lastNotchClosedAt = Date.now();
+      scheduleUpdateNotchCheck();
+    }
+  });
 }

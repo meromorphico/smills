@@ -671,6 +671,8 @@
 
           <div
             class="models-list"
+            class:fade-top={canScrollTop}
+            class:fade-bot={canScrollBottom}
             bind:this={listEl}
             onscroll={checkScrollFades}
           >
@@ -816,6 +818,8 @@
 
           <div
             class="models-list"
+            class:fade-top={canScrollTop}
+            class:fade-bot={canScrollBottom}
             bind:this={listEl}
             onscroll={checkScrollFades}
           >
@@ -1050,6 +1054,8 @@
 
           <div
             class="models-list"
+            class:fade-top={canScrollTop}
+            class:fade-bot={canScrollBottom}
             class:is-blurring={listBlurring}
             bind:this={listEl}
             onscroll={checkScrollFades}
@@ -1900,23 +1906,6 @@
     opacity: 0;
   }
 
-  .cloud-root.glass .models-list {
-    -webkit-mask-image: linear-gradient(
-      to bottom,
-      transparent 0,
-      #000 18px,
-      #000 calc(100% - 22px),
-      transparent 100%
-    );
-    mask-image: linear-gradient(
-      to bottom,
-      transparent 0,
-      #000 18px,
-      #000 calc(100% - 22px),
-      transparent 100%
-    );
-  }
-
   .models-list {
     overflow-y: auto;
     overflow-x: hidden;
@@ -1924,9 +1913,41 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    transition: opacity 0.19s cubic-bezier(0.16, 1, 0.3, 1), filter 0.19s cubic-bezier(0.16, 1, 0.3, 1);
+    --scroll-fade-top: 0px;
+    --scroll-fade-bot: 0px;
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      rgba(0, 0, 0, 0.35) calc(var(--scroll-fade-top) * 0.42),
+      #000 var(--scroll-fade-top),
+      #000 calc(100% - var(--scroll-fade-bot)),
+      rgba(0, 0, 0, 0.35) calc(100% - var(--scroll-fade-bot) * 0.42),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      rgba(0, 0, 0, 0.35) calc(var(--scroll-fade-top) * 0.42),
+      #000 var(--scroll-fade-top),
+      #000 calc(100% - var(--scroll-fade-bot)),
+      rgba(0, 0, 0, 0.35) calc(100% - var(--scroll-fade-bot) * 0.42),
+      transparent 100%
+    );
+    transition:
+      opacity 0.19s cubic-bezier(0.16, 1, 0.3, 1),
+      filter 0.19s cubic-bezier(0.16, 1, 0.3, 1),
+      --scroll-fade-top 240ms cubic-bezier(0.16, 1, 0.3, 1),
+      --scroll-fade-bot 240ms cubic-bezier(0.16, 1, 0.3, 1);
     filter: none;
     opacity: 1;
+  }
+
+  .models-list.fade-top {
+    --scroll-fade-top: 26px;
+  }
+
+  .models-list.fade-bot {
+    --scroll-fade-bot: 32px;
   }
 
   .models-list.is-blurring {

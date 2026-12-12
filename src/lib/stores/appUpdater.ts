@@ -36,7 +36,7 @@ const AUTO_CHECK_KEY = 'smills_auto_check_app_updates';
 const POST_UPDATE_TOAST_KEY = 'smills_post_update_toast_ver';
 const APP_DL_ID = -9501;
 
-export const CURRENT_APP_VERSION = (pkg.version || '0.1.1-beta').trim();
+export const CURRENT_APP_VERSION = (pkg.version || '0.1.2-beta').trim();
 
 function loadAutoCheck(): boolean {
   try {
@@ -129,7 +129,7 @@ export function checkPostRestartUpdateToast(): boolean {
         {
           kind: 'success',
           tag: 'app-updated-toast',
-          durationMs: 5500,
+          durationMs: 4200,
         },
       );
       return true;

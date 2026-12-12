@@ -4,7 +4,7 @@
 
   let { isMaximized = false }: { isMaximized?: boolean } = $props();
 
-  const rawVersion = pkg.version || '0.1.1-beta';
+  const rawVersion = pkg.version || '0.1.2-beta';
   const appVersion = rawVersion.replace(/-beta/i, ' Beta');
 
   async function minimize() {
@@ -98,7 +98,7 @@
   .titlebar-drag-strip {
     position: absolute;
     top: 0;
-    left: var(--sidebar-cur-w, var(--sidebar-w, 50px));
+    left: var(--sidebar-cur-w, var(--sidebar-w, 44px));
     right: var(--island-cur-w, 210px);
     height: 16px;
     z-index: 400;

@@ -1,6 +1,7 @@
 
 pub mod browser;
 pub mod code_tools;
+pub mod deep_link;
 pub mod dependencies;
 pub mod engine;
 pub mod gemini;
@@ -11,6 +12,7 @@ pub mod hf_download;
 pub mod inference;
 pub mod logs;
 pub mod mlx;
+pub mod modelscope;
 pub mod openai;
 pub mod openrouter;
 pub mod rag;

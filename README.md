@@ -27,10 +27,10 @@ You can download Smills for your device (clicking a link starts the direct downl
 | Platform | Format | Direct Download |
 | :--- | :--- | :--- |
 | Windows (x64) | Custom Setup (`.exe`) | [Download Smills-Windows.exe](https://github.com/meromorphico/smills/releases/latest/download/Smills-Windows.exe) |
-| macOS (Apple Silicon) | M1–M5 (`.dmg`) | [Download aarch64.dmg](https://github.com/meromorphico/smills/releases/latest/download/Smills_0.1.1-beta_aarch64.dmg) |
-| macOS (Intel) | x64 (`.dmg`) | [Download x64.dmg](https://github.com/meromorphico/smills/releases/latest/download/Smills_0.1.1-beta_x64.dmg) |
-| Linux (Universal) | x86_64 (`.AppImage`) | [Download AppImage](https://github.com/meromorphico/smills/releases/latest/download/Smills_0.1.1-beta_amd64.AppImage) |
-| Linux (Ubuntu / Debian) | x86_64 (`.deb`) | [Download .deb](https://github.com/meromorphico/smills/releases/latest/download/Smills_0.1.1-beta_amd64.deb) |
+| macOS (Apple Silicon) | M1–M5 (`.dmg`) | [Download Smills-macOS-arm64.dmg](https://github.com/meromorphico/smills/releases/latest/download/Smills-macOS-arm64.dmg) |
+| macOS (Intel) | x64 (`.dmg`) | [Download Smills-macOS-x64.dmg](https://github.com/meromorphico/smills/releases/latest/download/Smills-macOS-x64.dmg) |
+| Linux (Universal) | x86_64 (`.AppImage`) | [Download Smills-Linux.AppImage](https://github.com/meromorphico/smills/releases/latest/download/Smills-Linux.AppImage) |
+| Linux (Ubuntu / Debian) | x86_64 (`.deb`) | [Download Smills-Linux.deb](https://github.com/meromorphico/smills/releases/latest/download/Smills-Linux.deb) |
 
 > [!WARNING]
 > **Windows SmartScreen & macOS Gatekeeper Notice:**  
@@ -38,6 +38,20 @@ You can download Smills for your device (clicking a link starts the direct downl
 > **Don't worry — there are no viruses!** Smills is 100% open-source, all release binaries are built transparently via GitHub Actions, and you can inspect the entire codebase or build it from source yourself.  
 > - **On Windows:** Click **More info** → **Run anyway**.  
 > - **On macOS:** Right-click the app → **Open** (or run `xattr -cr /Applications/Smills.app` in Terminal).
+
+<details>
+<summary>Build from source</summary>
+
+Requires [Node.js](https://nodejs.org/) (20+) and [Rust](https://rustup.rs/).
+
+```bash
+git clone https://github.com/meromorphico/smills.git
+cd smills
+npm install
+npm run tauri build
+```
+
+</details>
 
 ---
 

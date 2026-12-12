@@ -23,6 +23,10 @@ pub struct HfModel {
     pub last_modified: String,
 
     pub params_total: Option<u64>,
+    pub source: String,
+    pub is_official: bool,
+    pub default_branch: String,
+    pub web_url: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -59,6 +63,10 @@ pub struct HfModelDetails {
     pub context_length: Option<u64>,
     pub downloads: u64,
     pub likes: u64,
+    pub source: String,
+    pub default_branch: String,
+    pub web_url: String,
+    pub avatar_url: Option<String>,
 }
 
 pub(crate) fn encode_query(q: &str) -> String {
@@ -230,7 +238,13 @@ pub async fn hf_search_models(
     query: String,
     sort: Option<String>,
     official: Option<bool>,
+    source: Option<String>,
+    base_url: Option<String>,
+    token: Option<String>,
 ) -> Result<Vec<HfModel>, String> {
+    if source.as_deref() == Some("modelscope") {
+        return super::modelscope::ms_search_models(query, sort, official, base_url, token).await;
+    }
 
     let sort = match sort.as_deref() {
         Some("likes") => "likes",
@@ -304,6 +318,8 @@ pub async fn hf_search_models(
         .into_iter()
         .map(|e| {
             let author = e.id.split('/').next().unwrap_or(&e.id).to_string();
+            let is_official = author == OFFICIAL_AUTHOR;
+            let web_url = format!("https://huggingface.co/{}", e.id);
             HfModel {
                 id: e.id,
                 avatar_url: avatar_map.get(&author).cloned().flatten(),
@@ -312,13 +328,26 @@ pub async fn hf_search_models(
                 downloads: e.downloads,
                 last_modified: e.last_modified,
                 params_total: e.gguf.and_then(|g| g.total),
+                source: "huggingface".to_string(),
+                is_official,
+                default_branch: "main".to_string(),
+                web_url,
             }
         })
         .collect())
 }
 
 #[tauri::command]
-pub async fn hf_model_details(model_id: String) -> Result<HfModelDetails, String> {
+pub async fn hf_model_details(
+    model_id: String,
+    source: Option<String>,
+    base_url: Option<String>,
+    token: Option<String>,
+) -> Result<HfModelDetails, String> {
+    if source.as_deref() == Some("modelscope") {
+        return super::modelscope::ms_model_details(model_id, base_url, token).await;
+    }
+
     let url = format!("{HF_API}/models/{}", encode_path(&model_id));
     let res = send_hf_request(&url).await?;
 
@@ -334,20 +363,37 @@ pub async fn hf_model_details(model_id: String) -> Result<HfModelDetails, String
         .or(json["config"]["model_type"].as_str())
         .map(|s| s.to_string());
     let context_length = gguf["context_length"].as_u64();
+    let id = json["id"].as_str().unwrap_or(&model_id).to_string();
+    let author = json["author"].as_str().unwrap_or("").to_string();
+    let web_url = format!("https://huggingface.co/{id}");
 
     Ok(HfModelDetails {
-        id: json["id"].as_str().unwrap_or(&model_id).to_string(),
-        author: json["author"].as_str().unwrap_or("").to_string(),
+        id,
+        author,
         params_total,
         architecture,
         context_length,
         downloads: json["downloads"].as_u64().unwrap_or(0),
         likes: json["likes"].as_u64().unwrap_or(0),
+        source: "huggingface".to_string(),
+        default_branch: "main".to_string(),
+        web_url,
+        avatar_url: None,
     })
 }
 
 #[tauri::command]
-pub async fn hf_readme(model_id: String) -> Result<String, String> {
+pub async fn hf_readme(
+    model_id: String,
+    source: Option<String>,
+    revision: Option<String>,
+    base_url: Option<String>,
+    token: Option<String>,
+) -> Result<String, String> {
+    if source.as_deref() == Some("modelscope") {
+        return super::modelscope::ms_readme(model_id, revision, base_url, token).await;
+    }
+
     let url = format!(
         "https://huggingface.co/{}/raw/main/README.md",
         encode_path(&model_id)

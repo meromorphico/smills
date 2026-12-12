@@ -23,7 +23,7 @@
   import { prepareStreamingSource } from '../markdown';
   import Odometer from './Odometer.svelte';
   import { engine, loadedCtx, deferCtxRingIntro } from '../stores/engine';
-  import { appConfig, cloudModel, currentView, webSearchConfig, loadWebSearchConfig } from '../stores/config';
+  import { appConfig, cloudModel, currentView, webSearchConfig, loadWebSearchConfig, splashComplete, entranceAnimationsFinished } from '../stores/config';
   import { openrouterStore } from '../stores/openrouterStore.svelte';
   import { groqStore } from '../stores/groqStore.svelte';
   import { geminiStore } from '../stores/geminiStore.svelte';
@@ -135,6 +135,10 @@
   }
 
   function initHeroPhrases() {
+    if (phraseExitTimer) {
+      clearTimeout(phraseExitTimer);
+      phraseExitTimer = null;
+    }
     phraseQueue = shufflePhrases(CODE_HERO_PHRASES);
     const first = phraseQueue.shift() || CODE_HERO_PHRASES[0];
     currentPhrase = first;
@@ -148,6 +152,19 @@
   $effect(() => {
     const active = messages.length === 0 && $currentView === 'code';
     if (!active) {
+      if (heroPhraseTimer) {
+        clearInterval(heroPhraseTimer);
+        heroPhraseTimer = null;
+      }
+      if (phraseExitTimer) {
+        clearTimeout(phraseExitTimer);
+        phraseExitTimer = null;
+      }
+      phraseExiting = false;
+      return;
+    }
+    if (!currentPhrase) initHeroPhrases();
+    if (!$splashComplete || !$entranceAnimationsFinished) {
       if (heroPhraseTimer) {
         clearInterval(heroPhraseTimer);
         heroPhraseTimer = null;
@@ -2800,11 +2817,14 @@
     stickToBottom = true;
     await scrollToBottom(true, true);
 
-    const historyPayload: Array<{ role: string; content: any; attachments?: any[] }> = messages
+    const historyPayload: Array<{ role: string; content: any; attachments?: any[]; created_at?: number }> = messages
       .slice(0, -1)
       .map(m => ({
         role: m.role,
         content: m.content,
+        ...(m.role === 'user' && typeof m.timestamp === 'number' && Number.isFinite(m.timestamp) && m.timestamp > 0
+          ? { created_at: Math.trunc(m.timestamp) }
+          : {}),
         attachments: m.attachments?.map(a => ({
           name: a.name,
           ext: a.ext,
